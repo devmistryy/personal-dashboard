@@ -884,7 +884,7 @@ function _habitSectionHead(label, doneN, totalN, opts) {
 // Share of counted habits done on `ds`, or null if nothing counted that day.
 function _habitDayPct(habits, ds, today) {
   const counted = _habitsCountedOn(habits, ds, today);
-  if (!counted.length) return null;
+  if (!counted.length || _habitDayVoided(habits, ds)) return null;
   const done = counted.filter(h => _habitDoneOn(h, ds)).length;
   return Math.round(done / counted.length * 100);
 }
@@ -901,9 +901,11 @@ function _renderHabitHeader(all, active, today) {
   const voids = active.filter(h => _habitVoidedOn(h.id, today)).length;
   const eod   = active.filter(h => h.endOfDay && _habitScheduledOn(h, today) && !_habitDoneOn(h, today));
   const bits = [];
-  if (counted.length && done === counted.length) bits.push('<em class="ok">All done for today</em>');
+  const dayVoided = _habitDayVoided(active, today);
+  if (dayVoided) bits.push('<em>Day voided — every habit skipped</em>');
+  else if (counted.length && done === counted.length) bits.push('<em class="ok">All done for today</em>');
   else if (morningLeft) bits.push(`<em>${morningLeft} left from your morning routine</em>`);
-  if (voids) bits.push(`${voids} skipped`);
+  if (voids && !dayVoided) bits.push(`${voids} skipped`);
   if (eod.length === 1) bits.push(`“${_esc(eod[0].name)}” counts once the day ends`);
   else if (eod.length > 1) bits.push(`${eod.length} end-of-day habits count once the day ends`);
   if (_habitNightPending() && active.some(h => h.nightRoutine && _habitScheduledOn(h, today) && !_habitVoidedOn(h.id, today)))
@@ -1073,6 +1075,14 @@ function _habitsCountedOn(habits, ds, today) {
     && !(_habitIsWeekly(h) && !_habitDoneOn(h, ds)));
 }
 
+// Every habit scheduled on `ds` is on the skip list — the whole day is voided,
+// whatever got checked off anyway. Voided days are never scored.
+function _habitDayVoided(habits, ds) {
+  const sched = habits.filter(h => _habitScheduledOn(h, ds));
+  const ids = getHabitVoids(ds);
+  return sched.length > 0 && sched.every(h => ids.includes(h.id));
+}
+
 // Completion-ring colour: a continuous ramp through four regions — red, orange,
 // yellow (each dark → light as the day fills), then green (light → dark) — with
 // the region seams blended over ~12% around each of 25 / 50 / 75.
@@ -1200,13 +1210,13 @@ function renderHabitOverviewCalendar() {
     // A past day (not today) that had habits but none done is a "miss" — full red
     // ring. Voided habits are out of `counted`, so a fully voided day is never a miss.
     const isMissed = ds < today && counted.length > 0 && doneCount === 0;
-    const allVoided = !counted.length && voidCount > 0;
+    const allVoided = _habitDayVoided(habits, ds);
 
     // Only a day skipped in full takes the slate mark; a partly skipped day is
     // scored normally on the habits that still counted.
     const hasVoid  = allVoided && !isFuture;
     const isFull   = pct >= 100 && counted.length > 0;
-    if (!isFuture && counted.length) monthPcts.push(pct);
+    if (!isFuture && counted.length && !allVoided) monthPcts.push(pct);
 
     let cls = 'hcal-day';
     if (isToday) cls += ' today';
@@ -1222,7 +1232,7 @@ function renderHabitOverviewCalendar() {
     const dash = `${(arcPct / 100) * C} ${C}`;
     const voidNote = voidCount > 0 ? ` · ${voidCount} skipped` : '';
     const titleTxt = isFuture ? ds
-      : allVoided ? `${ds} — all ${voidCount} habits skipped`
+      : allVoided ? `${ds} — voided, all habits skipped`
       : `${ds} — ${doneCount}/${counted.length} habits (${pct}%)${voidNote}`;
     // transform: rotate start point to 12 o'clock, then mirror horizontally so
     // the arc grows counter-clockwise.
@@ -1905,7 +1915,7 @@ function renderDayDetail(ds) {
   const doneCount = counted.filter(h => doneIds.includes(h.id)).length;
   const pct       = counted.length ? Math.round(doneCount / counted.length * 100) : 0;
   const isMissed  = ds < today && counted.length > 0 && doneCount === 0;
-  const allVoided = !counted.length && voidCount > 0;
+  const allVoided = _habitDayVoided(habits, ds);
 
   const R = 15.5, C = 2 * Math.PI * R;
   // Mirrors the calendar ring: only a day skipped in full becomes one slate
@@ -1930,13 +1940,13 @@ function renderDayDetail(ds) {
   // the bar, into the lower-left half of the ring.
   const voidMark = hasVoid ? `${_HCAL_SLASH_SVG}
         <text class="hcal-ring-void-label" x="18" y="18" text-anchor="middle"
-          transform="rotate(45 18 18) translate(0 8.6)">SKIPPED</text>` : '';
+          transform="rotate(45 18 18) translate(0 8.6)">VOIDED</text>` : '';
 
   const prevDisabled = ds <= _dayDetailFloor();
   const nextDisabled = ds >= today;
 
   const summary = allVoided
-    ? `Day skipped — ${voidCount} habit${voidCount === 1 ? '' : 's'} skipped, nothing counted against you.`
+    ? 'Day voided — every habit skipped, nothing counted against you.'
     : counted.length
     ? `${doneCount} of ${counted.length} habit${counted.length === 1 ? '' : 's'} completed` +
       (voidCount ? ` · ${voidCount} skipped` : '')
