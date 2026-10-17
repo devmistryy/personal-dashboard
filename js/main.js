@@ -1603,6 +1603,124 @@ document.querySelectorAll('#tabBar .tab-btn').forEach(btn => {
   });
 });
 
+// ── Sections: which tabs show, and in what order ──
+// Hiding only touches the sidebar button — every tab still loads, renders and
+// syncs, so its data survives and keeps feeding other tabs (area tags,
+// mobility-linked habits, WHOOP steps).
+const TAB_PREFS_KEY = 'dashboard_tabs_v1';
+const _tabBtns = [...document.querySelectorAll('#tabBar .tab-btn')];
+let _tabPrefsDragFrom = null;
+
+function _getTabPrefs() {
+  const saved = MEM[TAB_PREFS_KEY] || {};
+  const ids = _tabBtns.map(b => b.dataset.tab);
+  // Saved ids that still exist, then any tab added since the prefs were saved.
+  const order = (saved.order || []).filter(id => ids.includes(id));
+  ids.forEach(id => { if (!order.includes(id)) order.push(id); });
+  const hidden = (saved.hidden || []).filter(id => ids.includes(id));
+  // Never let every tab be hidden — the UI blocks it, this guards bad saved data.
+  return { order, hidden: hidden.length >= order.length ? [] : hidden };
+}
+
+function _applyTabPrefs() {
+  const { order, hidden } = _getTabPrefs();
+  const bar = document.getElementById('tabBar');
+  order.forEach(id => {
+    const btn = _tabBtns.find(b => b.dataset.tab === id);
+    btn.hidden = hidden.includes(id);
+    bar.appendChild(btn);
+  });
+  const active = bar.querySelector('.tab-btn.active');
+  if (!active || active.hidden) bar.querySelector('.tab-btn:not([hidden])').click();
+}
+
+function _saveTabPrefs(p) {
+  MEM[TAB_PREFS_KEY] = p;
+  _syncSetting(TAB_PREFS_KEY, p);
+  _applyTabPrefs();
+  _renderTabPrefs();
+}
+
+function _renderTabPrefs() {
+  const { order, hidden } = _getTabPrefs();
+  const lastVisible = order.length - hidden.length === 1;
+  document.getElementById('tabPrefsList').innerHTML = order.map((id, i) => {
+    const btn = _tabBtns.find(b => b.dataset.tab === id);
+    const shown = !hidden.includes(id);
+    return `<li class="tabprefs-row${shown ? '' : ' off'}" draggable="true" data-tabpref="${id}">
+      <span class="tabprefs-handle" aria-hidden="true">⋮⋮</span>
+      ${btn.querySelector('.tab-btn-icon').outerHTML}
+      <span class="tabprefs-name">${btn.title}</span>
+      <button type="button" class="tabprefs-move" data-move="-1" aria-label="Move ${btn.title} up"${i === 0 ? ' disabled' : ''}>↑</button>
+      <button type="button" class="tabprefs-move" data-move="1" aria-label="Move ${btn.title} down"${i === order.length - 1 ? ' disabled' : ''}>↓</button>
+      <label class="tabprefs-show"><input type="checkbox" data-show${shown ? ' checked' : ''}${shown && lastVisible ? ' disabled' : ''}> Show</label>
+    </li>`;
+  }).join('');
+}
+
+function openTabPrefs(firstRun) {
+  document.getElementById('tabPrefsTitle').textContent = firstRun ? 'Choose your sections' : 'Sections';
+  document.getElementById('tabPrefsSub').textContent = firstRun
+    ? 'Pick the sections you want in your dashboard and drag to reorder. You can change this any time from Sections in the sidebar.'
+    : 'Hidden sections keep all their data — show them again any time.';
+  _renderTabPrefs();
+  document.getElementById('tabPrefsModal').classList.add('open');
+}
+
+function _moveTabPref(from, to) {
+  const p = _getTabPrefs();
+  if (to < 0 || to >= p.order.length || from === to) return;
+  const [id] = p.order.splice(from, 1);
+  p.order.splice(to, 0, id);
+  _saveTabPrefs(p);
+}
+
+const _tabPrefsModal = document.getElementById('tabPrefsModal');
+document.getElementById('tabPrefsBtn').addEventListener('click', () => { setMobileDrawer(false); openTabPrefs(false); });
+_tabPrefsModal.addEventListener('click', e => {
+  const mv = e.target.closest('[data-move]');
+  if (mv) {
+    const id = mv.closest('[data-tabpref]').dataset.tabpref;
+    const i = _getTabPrefs().order.indexOf(id);
+    _moveTabPref(i, i + Number(mv.dataset.move));
+    return;
+  }
+  if (e.target.closest('[data-close]') || e.target === _tabPrefsModal) {
+    // Writing on close is what marks the first-run prompt as answered.
+    if (!MEM[TAB_PREFS_KEY]) _saveTabPrefs(_getTabPrefs());
+    _tabPrefsModal.classList.remove('open');
+  }
+});
+_tabPrefsModal.addEventListener('change', e => {
+  if (!e.target.matches('[data-show]')) return;
+  const id = e.target.closest('[data-tabpref]').dataset.tabpref;
+  const p = _getTabPrefs();
+  p.hidden = e.target.checked ? p.hidden.filter(h => h !== id) : [...p.hidden, id];
+  _saveTabPrefs(p);
+});
+_tabPrefsModal.addEventListener('dragstart', e => {
+  const row = e.target.closest('[data-tabpref]'); if (!row) return;
+  _tabPrefsDragFrom = row.dataset.tabpref;
+  e.dataTransfer.effectAllowed = 'move';
+  setTimeout(() => row.classList.add('dragging'), 0);
+});
+_tabPrefsModal.addEventListener('dragend', () => {
+  _tabPrefsModal.querySelectorAll('.tabprefs-row').forEach(r => r.classList.remove('dragging', 'drag-over'));
+});
+_tabPrefsModal.addEventListener('dragover', e => {
+  const row = e.target.closest('[data-tabpref]'); if (!row || _tabPrefsDragFrom == null) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  _tabPrefsModal.querySelectorAll('.tabprefs-row').forEach(r => r.classList.toggle('drag-over', r === row && r.dataset.tabpref !== _tabPrefsDragFrom));
+});
+_tabPrefsModal.addEventListener('drop', e => {
+  const row = e.target.closest('[data-tabpref]'); if (!row || _tabPrefsDragFrom == null) return;
+  e.preventDefault();
+  const order = _getTabPrefs().order;
+  _moveTabPref(order.indexOf(_tabPrefsDragFrom), order.indexOf(row.dataset.tabpref));
+  _tabPrefsDragFrom = null;
+});
+
 // ── Phone drawer: the sidebar slides in from the hamburger in .mobile-bar ──
 // The .open class only has an effect inside the mobile @media block.
 function setMobileDrawer(open) {
@@ -1679,9 +1797,12 @@ function _enterApp() {
   if (LOCAL_MODE) _seedLocalSampleJobsFromUrl();
   document.getElementById('loginOverlay').style.display = 'none';
   document.getElementById('signOutBtn').style.display = '';
+  document.getElementById('tabPrefsBtn').style.display = '';
+  _applyTabPrefs();
   checkStreak(); rollover(); applySundayReset(); _mobBackfillHabits(); renderHabits(); renderReactiveHabits(); loadToday(); loadUpcoming(); renderStreak(); renderJobs(); renderJobSites(); renderReferrals(); renderTechRankings(); renderAreas(); renderGoals(); renderDiet(); renderFinance(); renderMobility(); renderWhoop();
   _whoopHandleOAuthReturn();
   _syncSundayResetBtn();
+  if (!MEM[TAB_PREFS_KEY]) openTabPrefs(true);
 }
 
 async function signOut() {

@@ -16,7 +16,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- Stylesheets - load order matters: main.css defines :root tokens and ends with
      the global mobile @media block; habits.css ends with its own. Keep this order. -->
-<link rel="stylesheet" href="css/main.css?v=55">
+<link rel="stylesheet" href="css/main.css?v=56">
 <link rel="stylesheet" href="css/todo.css?v=31">
 <link rel="stylesheet" href="css/habits.css?v=76">
 <link rel="stylesheet" href="css/jobs.css?v=93">
@@ -76,6 +76,10 @@
     </nav>
 
     <div class="sidebar-foot">
+      <button id="tabPrefsBtn" class="tab-btn sidebar-signout" style="display:none;" title="Sections">
+        <svg class="tab-btn-icon" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        <span class="tab-btn-label">Sections</span>
+      </button>
       <button id="signOutBtn" class="tab-btn sidebar-signout" style="display:none;" title="Sign out">
         <svg class="tab-btn-icon" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
         <span class="tab-btn-label">Sign out</span>
@@ -829,6 +833,18 @@
   </div>
 </div>
 
+<div id="tabPrefsModal" class="sr-modal">
+  <div class="sr-modal-card tabprefs-card" role="dialog" aria-modal="true" aria-labelledby="tabPrefsTitle">
+    <button type="button" class="sr-modal-close" data-close aria-label="Close">×</button>
+    <h2 class="sr-modal-title" id="tabPrefsTitle">Sections</h2>
+    <p class="tabprefs-sub" id="tabPrefsSub"></p>
+    <ul class="tabprefs-list" id="tabPrefsList"></ul>
+    <div class="mob-modal-actions">
+      <button class="btn-add" type="button" data-close>Done</button>
+    </div>
+  </div>
+</div>
+
 <div id="mobGroupModal" class="sr-modal">
   <div class="sr-modal-card mob-gm-card" role="dialog" aria-modal="true" aria-labelledby="mobGroupTitle">
     <button type="button" class="sr-modal-close" data-close aria-label="Close">×</button>
@@ -1185,6 +1201,6 @@
 <script src="js/finance.js?v=7"></script>
 <script src="js/mobility.js?v=51"></script>
 <script src="js/whoop.js?v=3"></script>
-<script src="js/main.js?v=76"></script>
+<script src="js/main.js?v=77"></script>
 </body>
 </html>
