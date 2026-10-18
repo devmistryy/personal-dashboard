@@ -562,6 +562,61 @@
   .tabprefs-move:disabled { opacity: 0.25; cursor: default; }
   .tabprefs-show { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
 
+  /* Sign-in / sign-up / reset overlay. [data-modes] fields show only in the
+     overlay modes they list (data-mode on #loginOverlay). */
+  #loginOverlay {
+    position: fixed; inset: 0; z-index: 9999; background: #050506;
+    display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, sans-serif;
+  }
+  .auth-card {
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 20px; padding: 40px; width: 320px; max-width: 90vw; box-sizing: border-box;
+  }
+  .auth-title { color: #fff; font-size: 22px; font-weight: 700; margin: 0 0 6px; }
+  .auth-sub { color: rgba(255,255,255,0.45); font-size: 14px; margin: 0 0 24px; }
+  .auth-input {
+    width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; color: #fff;
+    font-size: 15px; padding: 12px 14px; margin-bottom: 10px; outline: none; font-family: inherit;
+  }
+  .auth-input:focus { border-color: rgba(74,158,255,0.6); }
+  .auth-btn {
+    width: 100%; margin-top: 8px; background: #4A9EFF; border: none; border-radius: 10px; color: #fff;
+    font-size: 15px; font-weight: 600; padding: 13px; cursor: pointer; font-family: inherit;
+  }
+  .auth-btn:disabled { opacity: 0.6; cursor: default; }
+  .auth-msg { font-size: 13px; margin: 10px 0 0; text-align: center; color: rgba(255,255,255,0.7); }
+  .auth-msg.err { color: #ff453a; }
+  .auth-msg:empty { display: none; }
+  .auth-links { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
+  .auth-link {
+    background: none; border: 0; padding: 0; color: rgba(255,255,255,0.55);
+    font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .auth-link:hover { color: #fff; }
+  #loginOverlay:not([data-mode="signin"]) .auth-links { justify-content: center; }
+  #loginOverlay[data-mode="signin"]  [data-modes]:not([data-modes~="signin"]),
+  #loginOverlay[data-mode="signup"]  [data-modes]:not([data-modes~="signup"]),
+  #loginOverlay[data-mode="reset"]   [data-modes]:not([data-modes~="reset"]),
+  #loginOverlay[data-mode="newpw"]   [data-modes]:not([data-modes~="newpw"]) { display: none; }
+
+  /* Onboarding — welcome + name, then Sections, then a per-section tour */
+  .tabprefs-card .mob-modal-actions { justify-content: space-between; }
+  .onboard-card { text-align: center; }
+  .onboard-card .task-input { width: 100%; box-sizing: border-box; margin: 14px 0 4px; }
+  .onboard-icon { display: inline-flex; margin: 6px 0 10px; color: var(--text-primary); }
+  .onboard-icon svg { width: 34px; height: 34px; }
+  .onboard-text { font-size: 14px; line-height: 1.55; color: var(--text-secondary); margin: 6px 0 4px; }
+  .onboard-dots { display: flex; justify-content: center; gap: 6px; margin: 16px 0 4px; }
+  .onboard-dots span { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.18); }
+  .onboard-dots span.on { background: var(--text-primary); }
+  .onboard-card .mob-modal-actions { justify-content: center; }
+  .onboard-skip { background: none; border: 0; color: var(--text-tertiary); font-size: 13px; cursor: pointer; padding: 6px 10px; }
+  .onboard-skip:hover { color: var(--text-primary); }
+  .quote-greeting { font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; }
+  .quote-greeting:empty { display: none; }
+
   /* Phone-only drawer chrome — shown in the mobile @media block below */
   .sidebar-scrim { display: none; }
   .mobile-bar {

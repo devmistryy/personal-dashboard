@@ -602,6 +602,53 @@ begin
   end loop;
 end $$;
 
+-- ───────────────────── invite_codes ────────────────────────────
+-- Sign-up is gated by an invite code. The browser passes it as user metadata
+-- (`signUp({ options: { data: { invite_code } } })`) and this trigger on
+-- auth.users rejects the insert unless the code exists and has uses left —
+-- so it holds even against direct API calls with the anon key.
+-- RLS on, no policies: clients can't read or list codes at all.
+-- Add codes here in the SQL editor, e.g.
+--   insert into invite_codes (code, max_uses) values ('CHANGE-ME', 20);
+-- (max_uses null = unlimited). Note: users created from the Supabase
+-- dashboard ("Add user") hit this trigger too and have no code — to add one
+-- by hand, put a code in their user metadata or drop the trigger briefly.
+create table if not exists invite_codes (
+  code       text primary key,
+  uses       integer not null default 0,
+  max_uses   integer,
+  created_at timestamptz default now()
+);
+alter table invite_codes enable row level security;
+-- max_uses null = unlimited. on conflict: a re-run never resets the use count.
+insert into invite_codes (code, max_uses) values ('dev''s-gift', null)
+on conflict (code) do nothing;
+
+create or replace function public.check_invite_code()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Single conditional update = atomic claim; two sign-ups can't both take the last use.
+  update invite_codes set uses = uses + 1
+  -- Phones auto-type curly apostrophes (’), so fold them to ' before matching.
+  where lower(code) = lower(trim(translate(coalesce(new.raw_user_meta_data->>'invite_code', ''), '’‘', '''''')))
+    and (max_uses is null or uses < max_uses);
+  if not found then
+    raise exception 'invalid invite code';
+  end if;
+  new.raw_user_meta_data := new.raw_user_meta_data - 'invite_code';
+  return new;
+end $$;
+revoke execute on function public.check_invite_code() from public, anon, authenticated;
+
+drop trigger if exists check_invite_code on auth.users;
+create trigger check_invite_code
+  before insert on auth.users
+  for each row execute function public.check_invite_code();
+
 -- ─────────────────────────────────────────────────────────────
 -- 2. ONE-TIME BACKFILL — settings blobs → the tables above
 -- ─────────────────────────────────────────────────────────────

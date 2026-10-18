@@ -16,7 +16,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- Stylesheets - load order matters: main.css defines :root tokens and ends with
      the global mobile @media block; habits.css ends with its own. Keep this order. -->
-<link rel="stylesheet" href="css/main.css?v=56">
+<link rel="stylesheet" href="css/main.css?v=57">
 <link rel="stylesheet" href="css/todo.css?v=31">
 <link rel="stylesheet" href="css/habits.css?v=76">
 <link rel="stylesheet" href="css/jobs.css?v=93">
@@ -147,6 +147,7 @@
     </div>
 
     <figure class="quote-col">
+      <div class="quote-greeting" id="quoteGreeting"></div>
       <div class="quote-eyebrow">Quote of the Day</div>
       <blockquote class="quote-text" id="quoteText">—</blockquote>
       <figcaption class="quote-author" id="quoteAuthor"></figcaption>
@@ -729,15 +730,23 @@
 <div id="jobDropdown" class="job-dropdown" style="display:none;"></div>
 
 <!-- Habit Detail Page -->
-<div id="loginOverlay" style="position:fixed;inset:0;background:#050506;z-index:9999;display:flex;align-items:center;justify-content:center;">
-  <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.10);border-radius:20px;padding:40px;width:320px;max-width:90vw;">
-    <h2 style="color:#fff;font-size:22px;font-weight:700;margin:0 0 6px;font-family:system-ui,sans-serif;">My Dashboard</h2>
-    <p style="color:rgba(255,255,255,0.45);font-size:14px;margin:0 0 24px;font-family:system-ui,sans-serif;">Sign in to sync your data</p>
-    <input id="loginEmail" type="email" placeholder="Email" autocomplete="email" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:10px;color:#fff;font-size:15px;padding:12px 14px;margin-bottom:10px;outline:none;font-family:system-ui,sans-serif;">
-    <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:10px;color:#fff;font-size:15px;padding:12px 14px;margin-bottom:18px;outline:none;font-family:system-ui,sans-serif;">
-    <button id="loginBtn" style="width:100%;background:#4A9EFF;border:none;border-radius:10px;color:#fff;font-size:15px;font-weight:600;padding:13px;cursor:pointer;font-family:system-ui,sans-serif;">Sign In</button>
-    <p id="loginError" style="color:#ff453a;font-size:13px;margin:10px 0 0;text-align:center;display:none;font-family:system-ui,sans-serif;"></p>
-  </div>
+<div id="loginOverlay" data-mode="signin">
+  <form class="auth-card" id="authForm" novalidate>
+    <h2 class="auth-title">My Dashboard</h2>
+    <p class="auth-sub" id="authSub">Sign in to sync your data</p>
+    <input id="signupName" class="auth-input" data-modes="signup" type="text" placeholder="Your name" autocomplete="name" maxlength="60">
+    <input id="loginEmail" class="auth-input" data-modes="signin signup reset" type="email" placeholder="Email" autocomplete="email">
+    <input id="loginPassword" class="auth-input" data-modes="signin signup newpw" type="password" placeholder="Password" autocomplete="current-password" minlength="8">
+    <input id="signupCode" class="auth-input" data-modes="signup" type="text" placeholder="Invite code" autocomplete="off" autocapitalize="characters">
+    <button id="loginBtn" class="auth-btn" type="submit">Sign In</button>
+    <p id="loginError" class="auth-msg err"></p>
+    <p id="loginInfo" class="auth-msg"></p>
+    <div class="auth-links">
+      <button type="button" class="auth-link" data-modes="signin" data-goto="reset">Forgot password?</button>
+      <button type="button" class="auth-link" data-modes="signin" data-goto="signup">Create an account</button>
+      <button type="button" class="auth-link" data-modes="signup reset" data-goto="signin">Back to sign in</button>
+    </div>
+  </form>
 </div>
 
 <!-- Area creation modal -->
@@ -840,7 +849,23 @@
     <p class="tabprefs-sub" id="tabPrefsSub"></p>
     <ul class="tabprefs-list" id="tabPrefsList"></ul>
     <div class="mob-modal-actions">
+      <button class="onboard-skip" type="button" id="tabPrefsTourBtn">Take the tour</button>
       <button class="btn-add" type="button" data-close>Done</button>
+    </div>
+  </div>
+</div>
+
+<div id="onboardModal" class="sr-modal">
+  <div class="sr-modal-card onboard-card" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
+    <div class="onboard-icon" id="onboardIcon"></div>
+    <h2 class="sr-modal-title" id="onboardTitle"></h2>
+    <p class="onboard-text" id="onboardText"></p>
+    <input type="text" class="task-input" id="onboardName" placeholder="Your name" maxlength="60" aria-label="Your name">
+    <div class="onboard-dots" id="onboardDots"></div>
+    <div class="mob-modal-actions">
+      <button class="onboard-skip" type="button" data-ob="back">Back</button>
+      <button class="onboard-skip" type="button" data-ob="skip">Skip tour</button>
+      <button class="btn-add" type="button" data-ob="next">Next</button>
     </div>
   </div>
 </div>
@@ -1201,6 +1226,6 @@
 <script src="js/finance.js?v=7"></script>
 <script src="js/mobility.js?v=51"></script>
 <script src="js/whoop.js?v=3"></script>
-<script src="js/main.js?v=77"></script>
+<script src="js/main.js?v=78"></script>
 </body>
 </html>

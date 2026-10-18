@@ -432,6 +432,10 @@ function renderQuoteOfDay() {
   const quote = QUOTES[_quoteIndexForDate(getActiveDateString())];
   textEl.textContent = quote.text;
   authorEl.textContent = quote.author;
+  const name = MEM[PROFILE_KEY]?.name;
+  const h = new Date().getHours();
+  document.getElementById('quoteGreeting').textContent = name
+    ? `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${name}` : '';
 }
 
 
@@ -1663,6 +1667,7 @@ function openTabPrefs(firstRun) {
   document.getElementById('tabPrefsSub').textContent = firstRun
     ? 'Pick the sections you want in your dashboard and drag to reorder. You can change this any time from Sections in the sidebar.'
     : 'Hidden sections keep all their data — show them again any time.';
+  document.getElementById('tabPrefsTourBtn').hidden = firstRun;   // onboarding runs the tour next anyway
   _renderTabPrefs();
   document.getElementById('tabPrefsModal').classList.add('open');
 }
@@ -1689,6 +1694,7 @@ _tabPrefsModal.addEventListener('click', e => {
     // Writing on close is what marks the first-run prompt as answered.
     if (!MEM[TAB_PREFS_KEY]) _saveTabPrefs(_getTabPrefs());
     _tabPrefsModal.classList.remove('open');
+    if (_onboardTourNext) { _onboardTourNext = false; _onboardTour(0); }
   }
 });
 _tabPrefsModal.addEventListener('change', e => {
@@ -1767,6 +1773,103 @@ const SIDEBAR_COLLAPSED_KEY = 'dashboard_sidebar_collapsed';
   });
 })();
 
+// ── Onboarding: welcome + name → Sections picker → one tour card per visible tab ──
+// Shown once to a new account (no profile flag AND no saved tab prefs, so
+// accounts that predate onboarding never see it). Finishing or skipping the
+// tour writes profile_v1.onboarded; the name feeds the greeting above the quote.
+const PROFILE_KEY = 'profile_v1';
+const TOUR_TEXT = {
+  tasks:    'Your daily to-do list. Unfinished tasks roll over to tomorrow, tasks can be tagged with an area, and Sunday Reset helps you plan the week ahead.',
+  habits:   'Build habits with daily check-ins and streaks. Skip a day when life happens without breaking the chain, and open any habit for its full history.',
+  jobs:     'Track job applications from applied to offer, plus the referrals that helped along the way.',
+  areas:    'The big parts of your life — work, health, relationships — and the long-term goals inside each one. Tasks and habits can be tagged with an area.',
+  diet:     'A quick meal log focused on what you eat, not counting calories. Import a meal from a nutrition-app screenshot.',
+  finance:  'Log spending and keep receipts in one place.',
+  mobility: 'Plan stretching and mobility routines, then log each session to see your progress.',
+  whoop:    'Connect a WHOOP to pull in recovery, sleep and strain each day.',
+};
+const _onboardModal = document.getElementById('onboardModal');
+let _onboardStep = -1;          // -1 = welcome, 0..n = tour cards
+let _onboardTourNext = false;   // Sections modal close → start the tour
+
+function _saveProfile(patch) {
+  MEM[PROFILE_KEY] = { ...(MEM[PROFILE_KEY] || {}), ...patch };
+  _syncSetting(PROFILE_KEY, MEM[PROFILE_KEY]);
+  renderQuoteOfDay();
+}
+
+async function startOnboarding() {
+  let name = MEM[PROFILE_KEY]?.name || '';
+  if (!name && !LOCAL_MODE) name = (await sb.auth.getSession()).data.session?.user?.user_metadata?.name || '';
+  document.getElementById('onboardName').value = name;
+  _onboardStep = -1;
+  _renderOnboard();
+  _onboardModal.classList.add('open');
+  document.getElementById('onboardName').focus();
+}
+
+function _onboardTour(i) {
+  _onboardStep = i;
+  _renderOnboard();
+  _onboardModal.classList.add('open');
+}
+
+function _tourTabs() {
+  const { order, hidden } = _getTabPrefs();
+  return order.filter(id => !hidden.includes(id));
+}
+
+function _renderOnboard() {
+  const welcome = _onboardStep < 0;
+  const tabs = _tourTabs();
+  const $ = id => document.getElementById(id);
+  $('onboardName').hidden = !welcome;
+  _onboardModal.querySelector('[data-ob="back"]').hidden = welcome || _onboardStep === 0;
+  _onboardModal.querySelector('[data-ob="skip"]').hidden = welcome;
+  _onboardModal.querySelector('[data-ob="next"]').textContent =
+    welcome ? 'Continue' : _onboardStep === tabs.length - 1 ? 'Get started' : 'Next';
+  if (welcome) {
+    $('onboardIcon').innerHTML = '';
+    $('onboardTitle').textContent = 'Welcome to your dashboard';
+    $('onboardText').textContent = 'One place for your tasks, habits and the rest of your day. What should we call you?';
+    $('onboardDots').innerHTML = '';
+    return;
+  }
+  const id = tabs[_onboardStep];
+  const btn = _tabBtns.find(b => b.dataset.tab === id);
+  $('onboardIcon').innerHTML = btn.querySelector('.tab-btn-icon').outerHTML;
+  $('onboardTitle').textContent = btn.title;
+  $('onboardText').textContent = TOUR_TEXT[id] || '';
+  $('onboardDots').innerHTML = tabs.map((_, i) => `<span${i === _onboardStep ? ' class="on"' : ''}></span>`).join('');
+}
+
+function _finishOnboarding() {
+  _onboardModal.classList.remove('open');
+  if (!MEM[PROFILE_KEY]?.onboarded) _saveProfile({ onboarded: true });
+}
+
+_onboardModal.addEventListener('click', e => {
+  const act = e.target.closest('[data-ob]')?.dataset.ob;
+  if (!act) return;
+  if (_onboardStep < 0) {                     // welcome → save name → Sections
+    _saveProfile({ name: document.getElementById('onboardName').value.trim() });
+    _onboardModal.classList.remove('open');
+    _onboardTourNext = true;
+    openTabPrefs(true);
+    return;
+  }
+  const last = _tourTabs().length - 1;
+  if (act === 'skip' || (act === 'next' && _onboardStep >= last)) return _finishOnboarding();
+  _onboardTour(_onboardStep + (act === 'back' ? -1 : 1));
+});
+document.getElementById('onboardName').addEventListener('keydown', e => {
+  if (e.key === 'Enter') _onboardModal.querySelector('[data-ob="next"]').click();
+});
+document.getElementById('tabPrefsTourBtn').addEventListener('click', () => {
+  _tabPrefsModal.classList.remove('open');
+  _onboardTour(0);
+});
+
 // ── Re-check the "active day" when returning to an already-open tab ──
 // The app otherwise only rolls the date over on a full page load / sign-in.
 let _lastActiveDate = getActiveDateString();
@@ -1802,7 +1905,9 @@ function _enterApp() {
   checkStreak(); rollover(); applySundayReset(); _mobBackfillHabits(); renderHabits(); renderReactiveHabits(); loadToday(); loadUpcoming(); renderStreak(); renderJobs(); renderJobSites(); renderReferrals(); renderTechRankings(); renderAreas(); renderGoals(); renderDiet(); renderFinance(); renderMobility(); renderWhoop();
   _whoopHandleOAuthReturn();
   _syncSundayResetBtn();
-  if (!MEM[TAB_PREFS_KEY]) openTabPrefs(true);
+  renderQuoteOfDay();
+  if (!MEM[PROFILE_KEY]?.onboarded && !MEM[TAB_PREFS_KEY]) startOnboarding();
+  else if (!MEM[TAB_PREFS_KEY]) openTabPrefs(true);
 }
 
 async function signOut() {
@@ -1825,57 +1930,132 @@ async function initApp() {
     return;
   }
   const { data: { session } } = await sb.auth.getSession();
-  if (session) {
+  if (session && !_authRecovery) {
     await loadFromSupabase();
     _enterApp();
   }
 }
 
-document.getElementById('loginBtn').addEventListener('click', async () => {
-  const email = document.getElementById('loginEmail').value.trim();
-  const pw    = document.getElementById('loginPassword').value;
-  const btn   = document.getElementById('loginBtn');
-  const err   = document.getElementById('loginError');
-  btn.textContent = 'Signing in…'; btn.disabled = true; err.style.display = 'none';
+// ── Login overlay: sign in / sign up (invite code) / forgot password / new password ──
+// Read before supabase-js's async init strips the hash: a reset-link return
+// lands here with `type=recovery`, and must show "set new password" instead of
+// dropping straight into the app with the recovery session.
+const _authHash = new URLSearchParams(location.hash.slice(1));
+let _authRecovery = _authHash.get('type') === 'recovery';
+const AUTH_MODES = {
+  signin: { sub: 'Sign in to sync your data',        btn: 'Sign In' },
+  signup: { sub: 'Create your account',               btn: 'Create account' },
+  reset:  { sub: 'We’ll email you a reset link',      btn: 'Send reset link' },
+  newpw:  { sub: 'Choose a new password',             btn: 'Save password' },
+};
+const _authEl = id => document.getElementById(id);
 
-  // Local test-user mode — no database, data stays in this browser.
-  if (email.toLowerCase() === LOCAL_TEST_EMAIL) {
-    LOCAL_MODE = true;
-    localStorage.setItem(LOCAL_FLAG_KEY, '1');
-    btn.textContent = 'Loading local data…';
-    try {
-      await loadFromSupabase();
-      _enterApp();
-    } catch (e) {
-      err.textContent = 'Load failed: ' + e.message;
-      err.style.display = 'block';
-      btn.textContent = 'Sign In'; btn.disabled = false;
-      console.error('local load error:', e);
+function setAuthMode(mode) {
+  const m = AUTH_MODES[mode];
+  _authEl('loginOverlay').dataset.mode = mode;
+  _authEl('loginOverlay').style.display = '';
+  _authEl('authSub').textContent = m.sub;
+  _authEl('loginBtn').textContent = m.btn;
+  _authEl('loginBtn').disabled = false;
+  _authEl('loginPassword').autocomplete = mode === 'signin' ? 'current-password' : 'new-password';
+  _authEl('loginPassword').placeholder = mode === 'signin' ? 'Password' : 'Password (8+ characters)';
+  _authMsg('', '');
+}
+
+function _authMsg(error, info) {
+  _authEl('loginError').textContent = error;
+  _authEl('loginInfo').textContent = info;
+}
+
+async function _authLoadAndEnter(loadingText) {
+  const btn = _authEl('loginBtn');
+  btn.textContent = loadingText;
+  try {
+    await loadFromSupabase();
+    _enterApp();
+  } catch (e) {
+    _authMsg('Load failed: ' + e.message, '');
+    btn.textContent = AUTH_MODES[_authEl('loginOverlay').dataset.mode].btn; btn.disabled = false;
+    console.error('loadFromSupabase error:', e);
+  }
+}
+
+// Same redirect for confirm + reset emails: back to this page. Must be in
+// Supabase → Authentication → URL Configuration → Redirect URLs.
+const _authRedirect = () => location.origin + location.pathname;
+
+async function _authSubmit() {
+  const mode  = _authEl('loginOverlay').dataset.mode;
+  const email = _authEl('loginEmail').value.trim();
+  const pw    = _authEl('loginPassword').value;
+  const btn   = _authEl('loginBtn');
+  const done  = (error, info = '') => { _authMsg(error, info); btn.textContent = AUTH_MODES[mode].btn; btn.disabled = false; };
+  btn.disabled = true; _authMsg('', '');
+
+  if (mode === 'signin') {
+    btn.textContent = 'Signing in…';
+    // Local test-user mode — no database, data stays in this browser.
+    if (email.toLowerCase() === LOCAL_TEST_EMAIL) {
+      LOCAL_MODE = true;
+      localStorage.setItem(LOCAL_FLAG_KEY, '1');
+      return _authLoadAndEnter('Loading local data…');
     }
-    return;
+    const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+    if (error) return done(error.message);
+    return _authLoadAndEnter('Loading your data…');
   }
 
-  const { error } = await sb.auth.signInWithPassword({ email, password: pw });
-  if (error) {
-    err.textContent = error.message; err.style.display = 'block';
-    btn.textContent = 'Sign In'; btn.disabled = false;
-  } else {
-    btn.textContent = 'Loading your data…';
-    try {
-      await loadFromSupabase();
-      _enterApp();
-    } catch(e) {
-      err.textContent = 'Load failed: ' + e.message;
-      err.style.display = 'block';
-      btn.textContent = 'Sign In'; btn.disabled = false;
-      console.error('loadFromSupabase error:', e);
-    }
+  if (mode === 'signup') {
+    const name = _authEl('signupName').value.trim();
+    const code = _authEl('signupCode').value.trim();
+    if (!email || !code) return done('Email and invite code are required.');
+    if (pw.length < 8) return done('Password must be at least 8 characters.');
+    btn.textContent = 'Creating account…';
+    // The invite code is checked server-side by the check_invite_code trigger
+    // on auth.users (master.sql); a bad code surfaces as a generic DB error.
+    const { data, error } = await sb.auth.signUp({
+      email, password: pw,
+      options: { data: { name, invite_code: code }, emailRedirectTo: _authRedirect() },
+    });
+    if (error) return done(/database error/i.test(error.message) ? 'That invite code is invalid or has been used up.' : error.message);
+    if (data.session) return _authLoadAndEnter('Loading…');   // email confirmation turned off
+    _authEl('loginPassword').value = '';
+    return done('', 'Check your email to confirm your account, then sign in.');
   }
-});
 
-document.getElementById('loginPassword').addEventListener('keydown', e => {
-  if (e.key === 'Enter') document.getElementById('loginBtn').click();
+  if (mode === 'reset') {
+    if (!email) return done('Enter your email.');
+    btn.textContent = 'Sending…';
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: _authRedirect() });
+    // Rate limits are worth showing; anything else gets the same message so
+    // the form can't be used to probe which emails have accounts.
+    if (error && error.status === 429) return done(error.message);
+    return done('', 'If that email has an account, a reset link is on its way.');
+  }
+
+  if (mode === 'newpw') {
+    if (pw.length < 8) return done('Password must be at least 8 characters.');
+    btn.textContent = 'Saving…';
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) return done(error.message);
+    _authRecovery = false;
+    history.replaceState(null, '', _authRedirect());
+    return _authLoadAndEnter('Loading your data…');
+  }
+}
+
+_authEl('authForm').addEventListener('submit', e => { e.preventDefault(); _authSubmit(); });
+_authEl('authForm').addEventListener('click', e => {
+  const link = e.target.closest('[data-goto]');
+  if (link) setAuthMode(link.dataset.goto);
 });
+// PKCE-style reset links fire this instead of carrying type=recovery in the hash.
+sb.auth.onAuthStateChange(event => {
+  if (event === 'PASSWORD_RECOVERY') { _authRecovery = true; setAuthMode('newpw'); }
+});
+setAuthMode(_authRecovery ? 'newpw' : 'signin');
+// An expired / already-used email link comes back as #error_description=…
+if (_authHash.get('error_description')) _authMsg(_authHash.get('error_description').replace(/\+/g, ' '), '');
 
 // ── Bootstrap — runs after every file above has defined its functions.
 //    The only bare top-level calls in the codebase live here. Keep last. ──
