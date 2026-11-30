@@ -1664,10 +1664,14 @@ function _renderTabPrefs() {
 }
 
 function openTabPrefs(firstRun) {
-  document.getElementById('tabPrefsTitle').textContent = firstRun ? 'Choose your sections' : 'Sections';
+  document.getElementById('tabPrefsTitle').textContent = firstRun ? 'Choose your sections' : 'Settings';
   document.getElementById('tabPrefsSub').textContent = firstRun
-    ? 'Pick the sections you want in your dashboard and drag to reorder. You can change this any time from Sections in the sidebar.'
+    ? 'Pick the sections you want in your dashboard and drag to reorder. You can change this any time from Settings in the sidebar.'
     : 'Hidden sections keep all their data — show them again any time.';
+  // Signed-in email (or the local test mode label); async, so it fills in just after the modal opens.
+  const emailEl = document.getElementById('tabPrefsEmail');
+  emailEl.textContent = LOCAL_MODE ? 'Local mode (test@local)' : '';
+  if (!LOCAL_MODE) sb.auth.getSession().then(({ data }) => { emailEl.textContent = data.session?.user?.email ? 'Signed in as ' + data.session.user.email : ''; });
   document.getElementById('tabPrefsTourBtn').hidden = firstRun;   // onboarding runs the tour next anyway
   _renderTabPrefs();
   document.getElementById('tabPrefsModal').classList.add('open');
