@@ -935,7 +935,7 @@ async function _syncHabits(habits) {
   if (habits.length) {
     // `meta` only goes out once a habit uses a schedule, so a database that
     // hasn't run the master.sql column yet keeps saving everything else.
-    const withMeta = _habitsMetaColumn || habits.some(h => h.schedule || h.targets || h.mobSession);
+    const withMeta = _habitsMetaColumn || habits.some(h => h.schedule || h.targets || h.mobSession || h.supp);
     const { error } = await sb.from('habits').upsert(habits.map((h, i) => {
       const row = {
         id: h.id, user_id: uid, name: h.name,
@@ -947,7 +947,7 @@ async function _syncHabits(habits) {
         track_type: h.trackType || 'checkbox', target: h.target || null,
       };
       if (withMeta) {
-        const meta = { ...(h.schedule ? { schedule: h.schedule } : {}), ...(h.targets ? { targets: h.targets } : {}), ...(h.mobSession ? { mobSession: h.mobSession } : {}) };
+        const meta = { ...(h.schedule ? { schedule: h.schedule } : {}), ...(h.targets ? { targets: h.targets } : {}), ...(h.mobSession ? { mobSession: h.mobSession } : {}), ...(h.supp ? { supp: h.supp } : {}) };
         row.meta = Object.keys(meta).length ? meta : null;
       }
       return row;
@@ -1460,6 +1460,7 @@ async function loadFromSupabase() {
     ...(h.meta && h.meta.schedule ? { schedule: h.meta.schedule } : {}),
     ...(h.meta && h.meta.targets ? { targets: h.meta.targets } : {}),
     ...(h.meta && h.meta.mobSession ? { mobSession: h.meta.mobSession } : {}),
+    ...(h.meta && h.meta.supp ? { supp: h.meta.supp } : {}),
   }));
 
   logs.forEach(l => {
@@ -1902,7 +1903,7 @@ function _enterApp() {
   document.getElementById('signOutBtn').style.display = '';
   document.getElementById('tabPrefsBtn').style.display = '';
   _applyTabPrefs();
-  checkStreak(); rollover(); applySundayReset(); _mobBackfillHabits(); renderHabits(); renderReactiveHabits(); loadToday(); loadUpcoming(); renderStreak(); renderJobs(); renderJobSites(); renderReferrals(); renderTechRankings(); renderAreas(); renderGoals(); renderDiet(); renderFinance(); renderMobility(); renderWhoop();
+  checkStreak(); rollover(); applySundayReset(); _mobBackfillHabits(); _suppSyncHabits(); renderHabits(); renderReactiveHabits(); loadToday(); loadUpcoming(); renderStreak(); renderJobs(); renderJobSites(); renderReferrals(); renderTechRankings(); renderAreas(); renderGoals(); renderDiet(); renderFinance(); renderMobility(); renderWhoop();
   _whoopHandleOAuthReturn();
   _syncSundayResetBtn();
   renderQuoteOfDay();
