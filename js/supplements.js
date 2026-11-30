@@ -21,9 +21,9 @@
 const SUPP_LOG = 'diet_supplements_v1', SUPP_CONTENTS = 'diet_supp_contents_v1',
   SUPP_CYCLES = 'diet_supp_cycles_v1', SUPP_NOTES = 'diet_supp_notes_v1', SUPP_META = 'diet_supp_meta_v1';
 function getSupplements()      { return MEM[SUPP_LOG] || []; }
-function saveSupplements(list) { MEM[SUPP_LOG] = list; _syncSetting(SUPP_LOG, list); }
+function saveSupplements(list) { MEM[SUPP_LOG] = list; _syncSetting(SUPP_LOG, list); _suppSyncHabits(); }
 function _suppMap(k)           { return MEM[k] || {}; }
-function _suppSaveMap(k, map)  { MEM[k] = map; _syncSetting(k, map); }
+function _suppSaveMap(k, map)  { MEM[k] = map; _syncSetting(k, map); _suppSyncHabits(); }
 
 const SUPP_SLOTS = [['morning', 'Morning'], ['midday', 'Midday'], ['night', 'Night'], ['any', 'Anytime']];
 const SUPP_FORMS = ['pill', 'cap', 'tab', 'softgel', 'gummy', 'scoop', 'serving', 'drop'];
@@ -213,6 +213,8 @@ function _suppTotals(entries) {
 // and any spacing rule pointing at it.
 function _suppRename(oldKey, newName) {
   const nk = _suppKey(newName);
+  _suppSyncHold++;
+  _suppRelink('k:' + oldKey, 'k:' + nk);
   saveSupplements(getSupplements().map(l => _suppKey(l.name) === oldKey ? { ...l, name: newName } : l));
   [SUPP_CONTENTS, SUPP_CYCLES, SUPP_NOTES, SUPP_META].forEach(K => {
     const map = { ..._suppMap(K) };
@@ -223,6 +225,8 @@ function _suppRename(oldKey, newName) {
     }
     _suppSaveMap(K, map);
   });
+  _suppSyncHold--;
+  _suppSyncHabits();
 }
 
 function _suppWriteItem(key, it) {
@@ -257,6 +261,99 @@ function _suppRemoveDose(e) {
   saveSupplements(getSupplements().filter(x => x.id !== e.id));
   _suppAdjustStock(k, q);
   return () => { saveSupplements([...getSupplements(), e]); _suppAdjustStock(k, -q); renderSupplements(); };
+}
+
+
+// ── Link to Habits ──
+// Every daily supplement gets a habit, and a group (2+ members) gets one habit, named
+// "A & B" after its members. The habit's `supp` is 'k:<key>' or 'g:<group key>'. The dose log is the
+// source of truth: a habit is ticked on a day when every member due that day has a
+// dose, and ticking it in Habits logs (or removes) the doses instead.
+let _suppSyncHold = 0;           // > 0 while a multi-step write runs; it syncs once at the end
+const _SUPP_ROUTINE = { morning: 'morning', night: 'night' };   // midday / any → anytime
+function _suppLinks(cat) {
+  const out = new Map(), groups = new Map();
+  cat.filter(it => it.sched !== 'prn').forEach(it => {
+    const gk = _suppKey(it.group);
+    if (gk) (groups.get(gk) || groups.set(gk, []).get(gk)).push(it);
+    else out.set('k:' + it.key, { name: it.name, members: [it] });
+  });
+  groups.forEach((b, gk) => b.length > 1 ? out.set('g:' + gk, { name: _suppChainOrder(b).map(it => it.name).join(' & '), members: b })
+                                         : out.set('k:' + b[0].key, { name: b[0].name, members: b }));
+  return out;
+}
+// Members count from their first dose (or today, if never taken), so adding one to a
+// group doesn't untick its past days; members in a cycle's off days don't count.
+function _suppLinkDone(members, dosed, d, today) {
+  const due = members.filter(it => d >= (it.first || today) && !_suppIsOff(it, d));
+  return due.length > 0 && due.every(it => dosed(it.key));
+}
+let _suppLinkMemo = null;
+function _suppLinkOff(link, ds) {
+  const deps = [MEM[SUPP_LOG], MEM[SUPP_META], MEM[SUPP_CYCLES]];
+  if (!_suppLinkMemo || _suppLinkMemo.deps.some((x, i) => x !== deps[i])) _suppLinkMemo = { deps, links: _suppLinks(_suppCatalog()) };
+  const l = _suppLinkMemo.links.get(link);
+  return !!l && l.members.every(it => _suppIsOff(it, ds));
+}
+function _suppRelink(from, to) {
+  if (from === to || typeof getHabits !== 'function') return;
+  const habits = getHabits();
+  if (habits.some(h => h.supp === from && !habits.some(o => o.supp === to))) {
+    habits.forEach(h => { if (h.supp === from) h.supp = to; });
+    saveHabits(habits);
+  }
+}
+function _suppSyncHabits() {
+  if (_suppSyncHold || typeof getHabits !== 'function') return;
+  const c = _suppCtx(), links = _suppLinks(c.cat), habits = getHabits();
+  let changed = false;
+  links.forEach((l, link) => {
+    const routine = _SUPP_ROUTINE[l.members[0].slot] || 'anytime';
+    let h = habits.find(x => x.supp === link && !x.archived);
+    if (!h && (h = habits.find(x => x.supp === link))) _restartHabit(h, habits, true);
+    if (!h) {
+      const first = l.members.map(it => it.first).filter(Boolean).sort()[0] || c.today;
+      h = { id: _habitId(), name: l.name, startDate: first, archived: false, area: null,
+            createdAt: new Date().toISOString(), supp: link };
+      _setHabitRoutine(h, routine);
+      habits.push(h); changed = true;
+    }
+    if (h.name !== l.name) { h.name = l.name; changed = true; }
+    if (_habitRoutine(h) !== routine) { _setHabitRoutine(h, routine); changed = true; }
+  });
+  habits.forEach(h => {
+    if (h.supp && !h.archived && !links.has(h.supp)) { h.archived = true; h.archivedAt = c.today; changed = true; }
+  });
+  if (changed) saveHabits(habits);
+
+  // Tick state, for every day with a dose or a linked tick.
+  const linked = habits.filter(h => h.supp && links.has(h.supp));
+  const ids = new Set(linked.map(h => h.id));
+  const dates = new Set(c.logs.map(l => l.date));
+  Object.keys(MEM).forEach(k => { if (k.startsWith('habits:log:') && MEM[k].some(id => ids.has(id))) dates.add(k.slice(11)); });
+  dates.forEach(d => {
+    const log = getHabitLog(d);
+    let next = log;
+    linked.forEach(h => {
+      const done = _suppLinkDone(links.get(h.supp).members, k => c.doses(k, d).length > 0, d, c.today);
+      if (done !== next.includes(h.id)) { next = done ? [...next, h.id] : next.filter(x => x !== h.id); }
+    });
+    if (next !== log) { saveHabitLog(d, next); changed = true; }
+  });
+  if (changed && typeof renderHabits === 'function') renderHabits();
+}
+// Ticking a linked habit in Habits: undo removes that day's doses of its members;
+// done logs every member not taken yet (now for today, else at its usual time).
+function _suppToggleFromHabit(ds, habit) {
+  const c = _suppCtx(), l = _suppLinks(c.cat).get(habit.supp);
+  if (!l) return;
+  _suppSyncHold++;
+  if (getHabitLog(ds).includes(habit.id)) l.members.forEach(it => c.doses(it.key, ds).forEach(_suppRemoveDose));
+  else l.members.filter(it => !c.doses(it.key, ds).length && !_suppIsOff(it, ds))
+    .forEach(it => _suppLogDose(it, ds, ds === c.today ? c.now : it.usual, it.qty));
+  _suppSyncHold--;
+  _suppSyncHabits();
+  renderSupplements();
 }
 
 
@@ -595,6 +692,7 @@ function _suppOnViewClick(e) {
   if ((el = T('[data-supp-grprename]'))) {
     const gk = el.dataset.suppGrprename, cur = el.textContent;
     const name = (prompt('Rename group', cur) || '').trim();
+    if (name && name !== cur) _suppRelink('g:' + gk, 'g:' + _suppKey(name));
     return name && name !== cur ? _suppSetGroup(_suppGroupKeys(gk), name, `Renamed to ${_esc(name)}`) : undefined;
   }
   if ((el = T('[data-supp-cell]')))    return _suppCell(el.dataset.suppCell);

@@ -91,6 +91,7 @@ function setHabitCount(dateStr, habit, count) {
 // rather than touching the log directly, so the count store can never drift
 // from the done-ness everything else reads off the log.
 function _toggleHabitDone(ds, habit) {
+  if (habit.supp && typeof _suppToggleFromHabit === 'function') return _suppToggleFromHabit(ds, habit);
   if (_isIncrementHabit(habit)) {
     setHabitCount(ds, habit, _habitDoneOn(habit, ds) ? 0 : _habitTarget(habit, ds));
     return;
@@ -201,6 +202,7 @@ function _dow(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date
 // neither extends nor breaks a streak.
 function _habitOffDay(h, ds) {
   if (h.mobSession && typeof _mobSessionOff === 'function' && _mobSessionOff(h.mobSession, ds)) return true;
+  if (h.supp && typeof _suppLinkOff === 'function' && _suppLinkOff(h.supp, ds)) return true;
   const s = _habitSchedule(h);
   return !!s && s.type === 'days' && !s.days.includes(_dow(ds));
 }
@@ -490,7 +492,7 @@ function _habitDormantDays(habit) {
 // Move an archived habit back into the active list, picking its day count up
 // where it stopped rather than starting over. The days already served are banked
 // as a finished run; the dormant stretch since archiving is simply skipped.
-function _restartHabit(habit, allHabits) {
+function _restartHabit(habit, allHabits, quiet) {
   const today = habitDateStr(0);
   const upTo  = habit.archivedAt ? String(habit.archivedAt).slice(0, 10) : null;
   // The archive day is already out of play, so the run that just ended closes
@@ -500,7 +502,7 @@ function _restartHabit(habit, allHabits) {
   const resumeDay = _habitServedDays(habit) + 1;
   const total = _habitTotalDays(habit);
 
-  if (!confirm(`Start "${habit.name}" again?\n\n` +
+  if (!quiet && !confirm(`Start "${habit.name}" again?\n\n` +
     `It picks up at day ${resumeDay}${total ? ' of ' + total : ''} from ${formatDate(today)}. ` +
     `The time it spent archived isn't counted.`)) return false;
 
@@ -929,7 +931,9 @@ function renderHabits() {
   const group   = getHabitGroup();
   const sort    = getHabitSort();
   const active  = all.filter(h => !h.archived);
-  const archived = _sortHabitsForDisplay(all.filter(h => h.archived), sort);
+  // A retired supplement habit (grouped, or its supplement archived) isn't a finished
+  // habit; it's kept only so ungrouping can bring it back.
+  const archived = _sortHabitsForDisplay(all.filter(h => h.archived && !h.supp), sort);
   const listEl  = document.getElementById('habitList');
   const emptyEl = document.getElementById('habitEmpty');
 

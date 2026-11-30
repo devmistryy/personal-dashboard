@@ -129,4 +129,12 @@ ctx._suppRename('nac + ala', 'Nac + Ala');
 assert.deepStrictEqual(plain(ctx.MEM.diet_supp_notes_v1), { 'nac + ala': 'With food' });
 assert.strictEqual(ctx.MEM.diet_supplements_v1[0].name, 'Nac + Ala');
 
+// A linked habit is done only when every member due that day has a dose; a member
+// counts from its first dose, so one added later doesn't untick past days.
+const grp = [{ key: 'a', first: '2026-10-01' }, { key: 'b', first: '2026-10-20' }];
+assert.strictEqual(ctx._suppLinkDone(grp, k => k === 'a', '2026-10-24', '2026-10-25'), false);
+assert.strictEqual(ctx._suppLinkDone(grp, () => true, '2026-10-24', '2026-10-25'), true);
+assert.strictEqual(ctx._suppLinkDone(grp, k => k === 'a', '2026-10-05', '2026-10-25'), true);
+assert.strictEqual(ctx._suppLinkDone([{ key: 'c', first: '' }], () => false, '2026-10-25', '2026-10-25'), false);
+
 console.log('supp_parse ok');
