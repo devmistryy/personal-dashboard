@@ -464,7 +464,18 @@ let _weather = null;   // { temp, code, sunrises: [today, tomorrow], sunsets: [.
 
 function _applyWeather(tempF, code, sunrises, sunsets) {
   _weather = { temp: tempF, code, sunrises: sunrises || null, sunsets: sunsets || null };
-  renderSky();
+  updateDayBar();   // re-renders the sky tile and the day plan's sun band
+}
+
+// Today's sunrise and sunset as decimal hours, from the same weather fetch the
+// sky tile uses. Null until the weather has loaded.
+// ponytail: uses today's forecast only, so before 6am the day plan still shows
+// today's sun (its date is yesterday then).
+function _todaySun() {
+  const rs = _weather && _weather.sunrises, ss = _weather && _weather.sunsets;
+  if (!rs || !ss) return null;
+  const hrs = (d) => d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+  return { rise: hrs(new Date(rs[0])), set: hrs(new Date(ss[0])) };
 }
 
 // The sky tile next to the day info: its colour follows the time of day, the
@@ -697,7 +708,11 @@ function fmtRange(from, to) {
 function renderDayPlan(h) {
   const el = document.getElementById('dayPlan');
   if (!el) return;
-  const span = SLEEP_HOUR - WAKE_HOUR;
+  // The bar starts at today's sunrise (or wake-up, if that's earlier), so the
+  // daylight band is the left edge of the whole bar.
+  const sun = _todaySun();
+  const T0 = sun ? Math.min(WAKE_HOUR, sun.rise) : WAKE_HOUR;
+  const span = SLEEP_HOUR - T0;
   if (span <= 0) { el.innerHTML = ''; return; }
   const pct = t => (t / span * 100).toFixed(2) + '%';
   const fromOf = p => p.wake ? WAKE_HOUR : p.from;
@@ -705,7 +720,7 @@ function renderDayPlan(h) {
   const lunch = DAY_PLAN.find(p => p.label === 'Lunch');
   const style = p => {
     const a = Math.max(fromOf(p), WAKE_HOUR), b = Math.min(p.to, SLEEP_HOUR);
-    let s = `--c:${p.color};left:${pct(a - WAKE_HOUR)};width:${pct(b - a)}`;
+    let s = `--c:${p.color};left:${pct(a - T0)};width:${pct(b - a)}`;
     if (p.hatch && lunch) {
       const o = Math.max(a, lunch.from);
       s += `;--solid:${b <= o ? '100%' : ((o - a) / (b - a) * 100).toFixed(2) + '%'}`;
@@ -714,9 +729,26 @@ function renderDayPlan(h) {
   };
 
   const flags = DAY_PLAN.filter(p => p.cut && vis(p)).map(c =>
-    `<span class="dp-flag" style="--c:${c.color};left:${pct(c.from - WAKE_HOUR)}" title="${c.label} after ${fmtHourDecimal(c.from)} (${c.note})">${c.icon}<i>${fmtTick(c.from)}</i></span>` +
-    `<span class="dp-cut" style="--c:${c.color};left:${pct(c.from - WAKE_HOUR)}"></span>`
+    `<span class="dp-flag" style="--c:${c.color};left:${pct(c.from - T0)}" title="${c.label} after ${fmtHourDecimal(c.from)} (${c.note})">${c.icon}<i>${fmtTick(c.from)}</i></span>` +
+    `<span class="dp-cut" style="--c:${c.color};left:${pct(c.from - T0)}"></span>`
   ).join('');
+
+  // Sun: a gold daylight band (sunrise→sunset) and a silver night band under the
+  // track, plus sunrise/sunset labels.
+  let sunBand = '', sunFlags = '';
+  if (sun) {
+    // Gold runs to half an hour past sunset and silver starts half an hour before
+    // it, so the two overlap and the CSS masks cross-fade them.
+    const FADE = 0.5;
+    const a = Math.max(sun.rise, T0), b = Math.min(sun.set + FADE, SLEEP_HOUR);
+    if (b > a) sunBand = `<div class="dp-sun" style="left:${pct(a - T0)};width:${pct(b - a)}"></div>`;
+    if (sun.set < SLEEP_HOUR) {
+      const s = Math.max(sun.set - FADE, T0);
+      sunBand += `<div class="dp-night" style="left:${pct(s - T0)};width:${pct(SLEEP_HOUR - s)}"></div>`;
+    }
+    for (const [t, kind, c] of [[sun.rise, 'sunrise', '#F7B27A'], [sun.set, 'sunset', '#F2804C']])
+      sunFlags += `<span class="dp-flag${kind === 'sunrise' ? ' dp-flag--start' : ''}" style="--c:${c};left:${pct(t - T0)}" title="${kind} ${fmtHourDecimal(t)}"><i>${kind === 'sunrise' ? '↑' : '↓'}${fmtTick(t)}</i></span>`;
+  }
 
   const blocks = DAY_PLAN.filter(p => !p.cut && vis(p)).map(p => {
     const time = fmtRange(fromOf(p), p.to);
@@ -724,17 +756,18 @@ function renderDayPlan(h) {
     return `<div class="dp-blk${p.hatch ? ' hatch' : ''}${p.mark ? ' mark' : ''}${p.mark === 'moon' ? ' night' : ''}" style="${style(p)}" title="${p.label} ${time}${p.note ? ` (${p.note})` : ''}">${inner}</div>`;
   }).join('');
 
-  let ticks = `<span class="l">${fmtTick(WAKE_HOUR)}</span><span class="r" style="left:100%">${fmtTick(SLEEP_HOUR)}</span>`;
-  for (let t = Math.ceil(WAKE_HOUR); t < SLEEP_HOUR; t++)
-    if (t - WAKE_HOUR > 0.4 && SLEEP_HOUR - t > 1)
-      ticks += `<span class="hr" style="left:${pct(t - WAKE_HOUR)}">${t % 12 || 12}</span>`;
+  let ticks = `<span class="l">${fmtTick(T0)}</span><span class="r" style="left:100%">${fmtTick(SLEEP_HOUR)}</span>`;
+  for (let t = Math.ceil(T0); t < SLEEP_HOUR; t++)
+    if (t - T0 > 0.4 && SLEEP_HOUR - t > 1)
+      ticks += `<span class="hr" style="left:${pct(t - T0)}">${t % 12 || 12}</span>`;
 
-  el.innerHTML = `${flags}
+  el.innerHTML = `${flags}${sunFlags}
     <div class="dp-track">
       ${blocks}
-      ${h > WAKE_HOUR ? `<div class="dp-elapsed" style="width:${pct(Math.min(h, SLEEP_HOUR) - WAKE_HOUR)}"></div>` : ''}
+      ${h > WAKE_HOUR ? `<div class="dp-elapsed" style="width:${pct(Math.min(h, SLEEP_HOUR) - T0)}"></div>` : ''}
     </div>
-    ${h > WAKE_HOUR && h < SLEEP_HOUR ? `<div class="dp-now" style="left:${pct(h - WAKE_HOUR)}"></div>` : ''}
+    ${sunBand}
+    ${h > WAKE_HOUR && h < SLEEP_HOUR ? `<div class="dp-now" style="left:${pct(h - T0)}"></div>` : ''}
     <div class="dp-axis">${ticks}</div>`;
 }
 

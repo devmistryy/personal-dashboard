@@ -478,6 +478,22 @@
     box-shadow: 0 0 6px rgba(255,255,255,0.45);
     pointer-events: none;
   }
+  .dp-flag--start { transform: none; }
+  .dp-night {
+    position: absolute; top: 46px; height: 3px; border-radius: 2px; z-index: 2;
+    background: linear-gradient(90deg, #8A939E, #D5DBE3);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+            mask-image: linear-gradient(to right, transparent, #000 24px);
+    pointer-events: none;
+  }
+  /* Daylight band sitting just under the track, between it and the hour axis */
+  .dp-sun {
+    position: absolute; top: 46px; height: 3px; border-radius: 2px; z-index: 2;
+    background: linear-gradient(90deg, #F7B27A, #FFE7A3 50%, #F2804C);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    pointer-events: none;
+  }
   .dp-axis {
     position: relative; height: 18px; margin-top: 2px;
     font: 9px var(--font-mono); color: var(--text-tertiary);
