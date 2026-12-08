@@ -123,13 +123,15 @@ function _whoopFmtTime(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-// The Day Ring's "awake window" starts at WAKE_HOUR (js/main.js), a fixed
-// 8 AM default. If WHOOP has today's real wake-up time, use that instead —
-// and it naturally resets to the default each day since this looks up
-// *today's* row only, never yesterday's. While today's wake-up is missing,
-// pull it from WHOOP (throttled — the sleep may not be scored yet).
+// The Day Ring's "awake window" starts at WAKE_HOUR (js/main.js), which defaults
+// to the user's wake time from their day plan (js/dayPlan.js, 8 AM if unset).
+// If WHOOP has today's real wake-up time, use that instead — and it naturally
+// resets to the default each day since this looks up *today's* row only, never
+// yesterday's. While today's wake-up is missing, pull it from WHOOP (throttled —
+// the sleep may not be scored yet).
 const WHOOP_WAKE_RETRY_MS = 15 * 60 * 1000;
 let _whoopWakeSyncAt = 0;
+let _whoopWakeActive = false;   // true while WAKE_HOUR comes from WHOOP (read by syncDayPlanHours)
 function _whoopApplyWakeTime() {
   const today = _localDateStr(new Date());
   const recovery = MEM['whoop:recovery'] || [];
@@ -137,8 +139,10 @@ function _whoopApplyWakeTime() {
   if (row && row.sleep_end) {
     const d = new Date(row.sleep_end);
     WAKE_HOUR = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+    _whoopWakeActive = true;
   } else {
-    WAKE_HOUR = 8;
+    _whoopWakeActive = false;
+    WAKE_HOUR = getDayPlan().wake;
     const connected = recovery.length > 0 || !!MEM['whoop:profile'];
     if (connected && Date.now() - _whoopWakeSyncAt > WHOOP_WAKE_RETRY_MS) {
       _whoopWakeSyncAt = Date.now();
