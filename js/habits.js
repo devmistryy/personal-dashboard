@@ -86,6 +86,10 @@ function setHabitCount(dateStr, habit, count) {
   if (isDone !== wasDone) saveHabitLog(dateStr, log);
 }
 
+// True while the Today checkbox is mid-toggle, so a supplement-linked habit
+// (which re-renders the list from inside its own sync) waits for the animation.
+let _habDeferRender = false;
+
 // Toggle a day fully done/undone — shared by every checkbox and calendar cell
 // in the habits UI. A count habit toggles its tally between 0 and its target
 // rather than touching the log directly, so the count store can never drift
@@ -652,7 +656,8 @@ function buildHabitRow(habit, allHabits, opts) {
     // Data saves now; the rebuild waits a beat so the box can finish its own
     // animation first (an instant rebuild replaces it already checked).
     if (!preview) cb.addEventListener('change', () => {
-      _toggleHabitDone(today, habit);
+      _habDeferRender = true;
+      try { _toggleHabitDone(today, habit); } finally { _habDeferRender = false; }
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (!calm && cb.checked) { cbWrap.classList.add('pop'); setTimeout(() => cbWrap.classList.remove('pop'), 600); }
       clearTimeout(li._settle);

@@ -351,7 +351,7 @@ function _suppSyncHabits() {
     });
     if (next !== log) { saveHabitLog(d, next); changed = true; }
   });
-  if (changed && typeof renderHabits === 'function') renderHabits();
+  if (changed && !_habDeferRender && typeof renderHabits === 'function') renderHabits();
 }
 // Ticking a linked habit in Habits: undo removes that day's doses of its members;
 // done logs every member not taken yet (now for today, else at its usual time).
