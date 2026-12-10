@@ -195,6 +195,9 @@
   .habit-meta-tag.eod, .habit-meta-tag.rt-eod { color: #5EEAD4; background: rgba(94,234,212,0.12); }
   .habit-meta-tag.morning, .habit-meta-tag.rt-morning { color: rgb(253,135,51); background: rgba(253,135,51,0.12); }
   .habit-meta-tag.night, .habit-meta-tag.rt-night { color: #C084FC; background: rgba(192,132,252,0.12); }
+  .habit-meta-tag.supp { color: #7FBBFF; background: rgba(127,187,255,0.12); }
+  button.habit-meta-tag.supp { border: 0; cursor: pointer; font-family: var(--font-mono); }
+  button.habit-meta-tag.supp:hover { background: rgba(127,187,255,0.22); }
   .habit-meta-tag.count {
     color: #4A9EFF; background: rgba(74,158,255,0.12);
     font-family: var(--font-mono); letter-spacing: normal; text-transform: none;

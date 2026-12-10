@@ -206,6 +206,12 @@ function _habitOffDay(h, ds) {
   const s = _habitSchedule(h);
   return !!s && s.type === 'days' && !s.days.includes(_dow(ds));
 }
+// Habits fed by the Supplements page carry a tag that jumps back to it.
+function _openSupplements() {
+  document.querySelector('#tabBar .tab-btn[data-tab="diet"]').click();
+  _dietSetView('supplements');
+}
+const _SUPP_TAG_TITLE = 'Ticked from your Supplements — open the Supplements page';
 const _DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function _habitScheduleLabel(h) {
   const s = _habitSchedule(h);
@@ -691,6 +697,13 @@ function buildHabitRow(habit, allHabits, opts) {
   };
   if (isTimed) tag(isExpired ? 'expired' : 'timed', isExpired ? `Expired · ${totalDays}d run` : `Day ${dayNum} of ${totalDays}`);
   else tag('ongoing', `Day ${dayNum}`);
+  if (habit.supp) {
+    const t = document.createElement(preview ? 'span' : 'button');
+    t.className = 'habit-meta-tag supp';
+    t.textContent = 'Supplement';
+    if (!preview) { t.type = 'button'; t.title = _SUPP_TAG_TITLE; t.addEventListener('click', _openSupplements); }
+    meta.appendChild(t);
+  }
   if (weekly) {
     const st = _habitWeekStatus(habit, _weekStart(today), today);
     const bars = document.createElement('span');
@@ -1468,6 +1481,7 @@ function renderHabitDetailPage(habit, allHabits) {
   const areaObj = getAreas().find(a => a.name === habit.area);
   const subBits = [];
   if (areaObj) subBits.push(`<span class="task-area-pill" style="background:${_esc(areaObj.color)}BF;color:#fff">${_esc(areaObj.name)}</span>`);
+  if (habit.supp) subBits.push(`<button type="button" class="habit-meta-tag supp" title="${_SUPP_TAG_TITLE}" onclick="_openSupplements()">Supplement</button>`);
   subBits.push(`<span>${routine === 'anytime' ? 'Anytime' : HABIT_ROUTINE_TAG[routine]}</span>`);
   subBits.push(`<span>${_esc(_habitScheduleLabel(habit))}</span>`);
   subBits.push(isArchived
@@ -2001,6 +2015,7 @@ function renderDayDetail(ds) {
       <span class="day-detail-habit-name">${_esc(h.name)}</span>
       ${isLocked ? '<span class="habit-meta-tag archived-tag">Archived</span>' : ''}
       ${voidActive ? '<span class="habit-meta-tag voided">Skipped</span>' : ''}
+      ${h.supp ? '<span class="habit-meta-tag supp">Supplement</span>' : ''}
       ${h.endOfDay ? '<span class="habit-meta-tag eod">End of Day</span>' : ''}
       ${h.morningRoutine ? '<span class="habit-meta-tag morning">Morning Routine</span>' : ''}
       ${h.nightRoutine ? '<span class="habit-meta-tag night">Night Routine</span>' : ''}
