@@ -89,6 +89,15 @@ assert.deepStrictEqual([nac.slot, nac.usual, nac.first, nac.last.id, nac.content
 assert.deepStrictEqual([mag.slot, mag.qty, mag.note, mag.stock], ['night', 2, 'Before bed', '']);
 assert.deepStrictEqual([sleep.sched, sleep.stock, sleep.last, sleep.food, nac.food], ['prn', 5, null, 'with', '']);
 
+// Split twice a day: the daily amount is halved across two items (second dose keyed '#2');
+// doses tagged part 2 feed only the second item's usual time. As-needed ones never split.
+const sp = plain(ctx._suppCatalogFrom(
+  [{ id: 'a', name: 'Mag', date: '2026-10-02', time: '08:00', qty: 1 }, { id: 'b', name: 'Mag', date: '2026-10-02', time: '21:00', qty: 1, part: 2 }],
+  { mag: { name: 'Mag', slot: 'morning', slot2: 'night', qty: 2, stock: 10, from2: '2026-10-02' }, prn: { name: 'Prn', sched: 'prn', slot: 'morning', slot2: 'night', qty: 2 } },
+  {}, {}, {}));
+assert.deepStrictEqual(sp.map(x => [x.key, x.slot, x.qty, x.usual]), [['mag', 'morning', 1, '08:00'], ['mag#2', 'night', 1, '21:00'], ['prn', 'morning', 2, '']]);
+assert.deepStrictEqual([sp[0].perDay, sp[1].stock, sp[1].first, sp[0].split, sp[2].split], [2, '', '2026-10-02', true, false]);
+
 // Spacing: pending until the first one is logged, then counts down from its latest dose.
 const after = { key: 'nac + ala', min: 30 };
 assert.deepStrictEqual(plain(ctx._suppWaitState(after, [], 600)), { pending: true, min: 30 });

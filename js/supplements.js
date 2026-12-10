@@ -13,7 +13,7 @@
 //   diet_supp_contents_v1  { key: [{ name, amount, unit }] } per pill; wins over the latest log's
 //   diet_supp_cycles_v1    { key: { on, off, start } } on/off cycle, in days
 //   diet_supp_notes_v1     { key: text }
-//   diet_supp_meta_v1      { key: { name, slot, sched, qty, form, food, stock, bottle, after: { key, min }, group, archived } }
+//   diet_supp_meta_v1      { key: { name, slot, sched, qty, form, food, stock, bottle, after: { key, min }, group, slot2, from2, archived } }
 //                          group = name shared by supplements taken together (Today shows them linked; same time slot only)
 // A supplement exists while it has a log entry or a meta row, and isn't archived.
 
@@ -29,6 +29,7 @@ const SUPP_SLOTS = [['morning', 'Morning'], ['midday', 'Midday'], ['night', 'Nig
 const SUPP_FORMS = ['pill', 'cap', 'tab', 'softgel', 'gummy', 'scoop', 'serving', 'drop'];
 const SUPP_UNITS = ['mg', 'mcg', 'g', 'IU', 'CFU', 'mL'];
 const SUPP_FOOD = [['', 'Doesn’t matter'], ['with', 'With food'], ['empty', 'Empty stomach']];
+const SUPP_P2 = '#2';            // key suffix of a split supplement's second dose (its own Today row, habit and grid row)
 const SUPP_LOW_DAYS = 14;        // shows in "Running low" at this many days of stock
 
 // ── UI state (not persisted) ──
@@ -55,6 +56,8 @@ function _suppFmtNum(n) { return Number(n).toLocaleString('en-US', { maximumFrac
 const _suppPlural = (n, w) => `${_suppFmtNum(n)} ${w}${n === 1 ? '' : 's'}`;
 const _suppFormLabel = (form, n) => n === 1 ? form : form === 'gummy' ? 'gummies' : form + 's';
 const _suppGroup = it => it.sched === 'prn' ? 'prn' : it.slot;
+const _suppDoseKey = l => _suppKey(l.name) + (l.part === 2 ? SUPP_P2 : '');
+const _suppTitle = it => it.split ? `${it.name} · ${_suppSlotLabel(it.slot)}` : it.name;
 const _suppSlotLabel = slot => (SUPP_SLOTS.find(s => s[0] === slot) || ['', 'Anytime'])[1];
 
 // Day numbers in UTC so date math never trips over DST.
@@ -105,12 +108,12 @@ function _suppCatalogFrom(logs, meta, contents, cycles, notes) {
   [...logs].sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))).forEach(l => {
     const k = _suppKey(l.name);
     if (!k) return;
-    const c = by.get(k);
-    if (c) { c.times.push(l.time); c.first = l.date; }
-    else by.set(k, { key: k, name: l.name, last: l, first: l.date, times: [l.time] });
+    const c = by.get(k) || by.set(k, { key: k, name: l.name, last: l, first: l.date, times: [], times2: [] }).get(k);
+    c.first = l.date;
+    (l.part === 2 ? c.times2 : c.times).push(l.time);
   });
   Object.entries(meta).forEach(([k, m]) => {
-    if (!by.has(k) && m && m.name) by.set(k, { key: k, name: m.name, last: null, first: '', times: [] });
+    if (!by.has(k) && m && m.name) by.set(k, { key: k, name: m.name, last: null, first: '', times: [], times2: [] });
   });
   const out = [];
   by.forEach(c => {
@@ -118,20 +121,25 @@ function _suppCatalogFrom(logs, meta, contents, cycles, notes) {
     if (m.archived) return;
     const usual = _suppMedianTime(c.times);
     const cycle = cycles[c.key] || null;
-    out.push({
+    const slot = m.slot || _suppSlotFor(usual), sched = m.sched === 'prn' ? 'prn' : cycle ? 'cycle' : 'daily';
+    const split = sched !== 'prn' && SUPP_SLOTS.some(s => s[0] === m.slot2 && s[0] !== slot);
+    const perDay = Number(m.qty) || (c.last && Number(c.last.qty)) || 1;
+    const it = {
       key: c.key, name: m.name || c.name, last: c.last, first: c.first, usual,
       contents: Array.isArray(contents[c.key]) ? contents[c.key] : (c.last && Array.isArray(c.last.contents) ? c.last.contents : []),
-      qty: Number(m.qty) || (c.last && Number(c.last.qty)) || 1,
+      qty: split ? perDay / 2 : perDay, perDay, split, slot2: split ? m.slot2 : '', from2: m.from2 || '',
       form: m.form || 'pill',
       food: m.food === 'with' || m.food === 'empty' ? m.food : '',
-      slot: m.slot || _suppSlotFor(usual),
-      sched: m.sched === 'prn' ? 'prn' : cycle ? 'cycle' : 'daily',
-      cycle, note: notes[c.key] || '',
+      slot, sched, cycle, note: notes[c.key] || '',
       stock: m.stock == null ? '' : m.stock,
       bottle: m.bottle == null ? '' : m.bottle,
       after: m.after && m.after.key && m.after.key !== c.key ? m.after : null,
       group: m.group || '',
-    });
+    };
+    out.push(it);
+    // A split supplement is two items: the daily amount halved, one dose in each time slot.
+    if (split) out.push({ ...it, key: c.key + SUPP_P2, base: c.key, part: 2, slot: m.slot2, usual: _suppMedianTime(c.times2),
+      first: m.from2 || c.first, after: null, group: '', stock: '', bottle: '' });
   });
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -151,7 +159,7 @@ function _suppCycleState(cycle, ds) {
 }
 const _suppIsOff = (it, ds) => !!it.cycle && !_suppCycleState(it.cycle, ds).on;
 const _suppIsDue = (it, ds) => it.sched !== 'prn' && !_suppIsOff(it, ds);
-const _suppDaysLeft = it => Math.floor(it.stock / it.qty);
+const _suppDaysLeft = it => Math.floor(it.stock / it.perDay);
 const _suppIsLow = it => it.stock !== '' && (it.sched === 'prn' ? it.stock <= 7 : _suppDaysLeft(it) <= SUPP_LOW_DAYS);
 
 // Spacing: after = { key, min } means take it at least `min` minutes after that
@@ -215,6 +223,7 @@ function _suppRename(oldKey, newName) {
   const nk = _suppKey(newName);
   _suppSyncHold++;
   _suppRelink('k:' + oldKey, 'k:' + nk);
+  _suppRelink('k:' + oldKey + SUPP_P2, 'k:' + nk + SUPP_P2);
   saveSupplements(getSupplements().map(l => _suppKey(l.name) === oldKey ? { ...l, name: newName } : l));
   [SUPP_CONTENTS, SUPP_CYCLES, SUPP_NOTES, SUPP_META].forEach(K => {
     const map = { ..._suppMap(K) };
@@ -231,7 +240,7 @@ function _suppRename(oldKey, newName) {
 
 function _suppWriteItem(key, it) {
   _suppSaveMap(SUPP_META, { ..._suppMap(SUPP_META), [key]: {
-    name: it.name, slot: it.slot, sched: it.sched, qty: it.qty, form: it.form, food: it.food, stock: it.stock, bottle: it.bottle, after: it.after, group: it.group || '',
+    name: it.name, slot: it.slot, sched: it.sched, qty: it.qty, form: it.form, food: it.food, stock: it.stock, bottle: it.bottle, after: it.after, group: it.group || '', slot2: it.slot2 || '', from2: it.from2 || '',
   } });
   _suppSaveMap(SUPP_CONTENTS, { ..._suppMap(SUPP_CONTENTS), [key]: it.contents });
   const cycles = { ..._suppMap(SUPP_CYCLES) };
@@ -251,9 +260,11 @@ function _suppAdjustStock(key, delta) {
 // Log a dose (taken from stock when stock is tracked). Returns an undo.
 function _suppLogDose(it, date, time, qty) {
   const e = { id: _dietId(), name: it.name, date, time: time || '', qty, contents: it.contents };
+  if (it.part === 2) e.part = 2;
+  const sk = it.base || it.key;
   saveSupplements([...getSupplements(), e]);
-  _suppAdjustStock(it.key, -qty);
-  return () => { saveSupplements(getSupplements().filter(x => x.id !== e.id)); _suppAdjustStock(it.key, qty); renderSupplements(); };
+  _suppAdjustStock(sk, -qty);
+  return () => { saveSupplements(getSupplements().filter(x => x.id !== e.id)); _suppAdjustStock(sk, qty); renderSupplements(); };
 }
 // ponytail: deleting any dose puts it back in stock, even one logged before stock was counted.
 function _suppRemoveDose(e) {
@@ -276,10 +287,10 @@ function _suppLinks(cat) {
   cat.filter(it => it.sched !== 'prn').forEach(it => {
     const gk = _suppKey(it.group);
     if (gk) (groups.get(gk) || groups.set(gk, []).get(gk)).push(it);
-    else out.set('k:' + it.key, { name: it.name, members: [it] });
+    else out.set('k:' + it.key, { name: _suppTitle(it), members: [it] });
   });
   groups.forEach((b, gk) => b.length > 1 ? out.set('g:' + gk, { name: _suppChainOrder(b).map(it => it.name).join(' & '), members: b })
-                                         : out.set('k:' + b[0].key, { name: b[0].name, members: b }));
+                                         : out.set('k:' + b[0].key, { name: _suppTitle(b[0]), members: b }));
   return out;
 }
 // Members count from their first dose (or today, if never taken), so adding one to a
@@ -363,7 +374,7 @@ function _suppToggleFromHabit(ds, habit) {
 function _suppCtx() {
   const logs = getSupplements();
   const ix = new Map();
-  logs.forEach(l => { const k = _suppKey(l.name) + '|' + l.date; (ix.get(k) || ix.set(k, []).get(k)).push(l); });
+  logs.forEach(l => { const k = _suppDoseKey(l) + '|' + l.date; (ix.get(k) || ix.set(k, []).get(k)).push(l); });
   const today = _dietToday(), now = _dietNowTime();
   const cat = _suppCatalog(logs);
   return {
@@ -526,7 +537,7 @@ function _suppRenderGrid(c) {
       return `<button type="button" class="${cls}" data-supp-cell="${_esc(it.key)}|${d}" title="${_esc(tip)}" aria-label="${_esc(it.name + ', ' + tip)}">${n > 1 ? n : ''}</button>`;
     }).join('');
     const rate = prn ? `${taken}×<small>as needed</small>` : `${Math.round(100 * Math.min(taken, due) / (due || 1))}%<small>${taken}/${due}</small>`;
-    return `<button type="button" class="supp-gl" data-supp-open="${_esc(it.key)}"><i class="${_suppGroup(it)}"></i><span>${_esc(it.name)}</span></button>${cells}<div class="supp-gr">${rate}</div>`;
+    return `<button type="button" class="supp-gl" data-supp-open="${_esc(it.key)}"><i class="${_suppGroup(it)}"></i><span>${_esc(_suppTitle(it))}</span></button>${cells}<div class="supp-gr">${rate}</div>`;
   }).join('');
   el.innerHTML = head + rows;
 }
@@ -547,7 +558,7 @@ function _suppRenderLog(c) {
     (groups.length > _suppLogDays ? '<button type="button" class="supp-btn supp-more-btn" data-supp-more>Show earlier days</button>' : '');
 }
 function _suppLogRowHTML(c, l) {
-  const k = _suppKey(l.name), it = c.byKey(k);
+  const k = _suppDoseKey(l), it = c.byKey(k);
   const dep = it && it.after && c.byKey(it.after.key);
   const gap = dep && l.time ? _suppGapBefore(l.time, c.doses(dep.key, l.date).map(x => x.time)) : null;
   const note = gap != null && gap <= it.after.min + 180
@@ -709,12 +720,12 @@ function _suppOnViewClick(e) {
 //  Supplement page (slide-in editor; edits apply on Save)
 // ═══════════════════════════════════════════════════════════════════════════
 function openSuppPage(key) {
-  const it = key ? _suppCatalog().find(x => x.key === key) : null;
+  const it = key ? _suppCatalog().find(x => x.key === key.replace(/#2$/, '')) : null;   // a second dose opens its supplement
   _suppDraftKey = it ? it.key : '';
   _suppDraft = it
-    ? { name: it.name, slot: it.slot, sched: it.sched, qty: it.qty, form: it.form, food: it.food, stock: it.stock, bottle: it.bottle, note: it.note,
+    ? { name: it.name, slot: it.slot, sched: it.sched, qty: it.perDay, slot2: it.slot2, form: it.form, food: it.food, stock: it.stock, bottle: it.bottle, note: it.note,
         after: it.after ? { ...it.after } : null, contents: it.contents.map(x => ({ ...x })), cycle: it.cycle ? { ...it.cycle } : null }
-    : { name: '', slot: 'morning', sched: 'daily', qty: 1, form: 'pill', food: '', stock: '', bottle: '', note: '',
+    : { name: '', slot: 'morning', slot2: '', sched: 'daily', qty: 1, form: 'pill', food: '', stock: '', bottle: '', note: '',
         after: null, contents: [{ name: '', amount: null, unit: 'mg' }], cycle: null };
   if (!_suppDraft.cycle) _suppDraft.cycle = { on: 56, off: 14, start: _dietToday() };
   _suppDirty = false; _suppShowAllIng = false; _suppScanServing = 0;
@@ -789,13 +800,17 @@ function renderSuppPage() {
       <div class="supp-f-row">
         <span class="supp-stepper"><button type="button" data-supp-step="-0.5" aria-label="Less">−</button><input data-f="qty" value="${_esc(s.qty)}" inputmode="decimal" aria-label="Amount per dose"><button type="button" data-supp-step="0.5" aria-label="More">+</button></span>
         <select class="supp-in" data-f="form" aria-label="Form">${SUPP_FORMS.map(f => `<option${f === s.form ? ' selected' : ''}>${f}</option>`).join('')}</select>
-        <span>per dose</span>
+        <span>${s.slot2 ? 'per day, split in two' : 'per dose'}</span>
       </div>
     </div>
 
     <div class="supp-f">
       <div class="supp-f-l">When</div>
       <div class="supp-segs">${seg('supp-slot', SUPP_SLOTS, s.slot, true)}</div>
+      ${s.sched === 'prn' ? '' : `<div class="supp-segs" style="margin-top:8px">${seg('supp-split', [['0', 'Once a day'], ['1', 'Twice a day']], s.slot2 ? '1' : '0')}</div>
+      ${s.slot2 ? `<div class="supp-f-l" style="margin-top:8px">Second dose</div>
+        <div class="supp-segs">${seg('supp-slot2', SUPP_SLOTS.filter(x => x[0] !== s.slot), s.slot2, true)}</div>
+        <div class="supp-hint">${_suppFmtNum((Number(s.qty) || 1) / 2)} ${_suppFormLabel(s.form, (Number(s.qty) || 1) / 2)} ${_suppSlotLabel(s.slot).toLowerCase()} + ${_suppFmtNum((Number(s.qty) || 1) / 2)} ${_suppFormLabel(s.form, (Number(s.qty) || 1) / 2)} ${_suppSlotLabel(s.slot2).toLowerCase()}. Each gets its own tick in Today and Habits.</div>` : ''}`}
     </div>
 
     <div class="supp-f">
@@ -907,13 +922,14 @@ function _suppSavePage() {
   const clash = _suppCatalog().find(x => x.key === key && x.key !== _suppDraftKey);
   if (clash) return showStatus(status, `You already have ${clash.name}.`, 'var(--warning)', 5000);
   const cyc = s.sched === 'cycle' ? s.cycle : null;
+  const slot2 = s.sched !== 'prn' && s.slot2 && s.slot2 !== s.slot ? s.slot2 : '';
   if (cyc && !(cyc.on >= 1 && cyc.off >= 1 && cyc.start)) return showStatus(status, 'Finish the cycle, or pick Every day.', 'var(--warning)', 5000);
   const num = v => v === '' || v == null || isNaN(Number(v)) ? '' : Math.max(0, Number(v));
   const old = _suppDraftKey ? _suppCatalog().find(x => x.key === _suppDraftKey) : null;
   const item = {
     // changing slot (or going as-needed) takes it out of its group: groups stay within one slot
     group: old && _suppGroup(old) === _suppGroup(s) ? old.group : '',
-    name, slot: s.slot, sched: s.sched, qty: Math.max(0.5, Number(s.qty) || 1), form: s.form, food: s.food,
+    name, slot: s.slot, slot2, from2: slot2 ? (old && old.split && old.from2) || _dietToday() : '', sched: s.sched, qty: Math.max(0.5, Number(s.qty) || 1), form: s.form, food: s.food,
     stock: num(s.stock), bottle: num(s.bottle), note: String(s.note || '').trim(), cycle: cyc,
     after: s.after && s.after.key ? { key: s.after.key, min: Math.max(1, Math.round(Number(s.after.min) || 30)) } : null,
     contents: s.contents.map(r => ({
@@ -927,9 +943,10 @@ function _suppSavePage() {
   _suppWriteItem(key, item);
   const logNow = isNew && document.getElementById('suppLogNow').checked;
   closeSuppPage(true);
-  const undo = logNow && _suppLogDose({ key, name, contents: item.contents }, _dietToday(), _dietNowTime(), item.qty);
+  const dose = slot2 ? item.qty / 2 : item.qty;
+  const undo = logNow && _suppLogDose({ key, name, contents: item.contents }, _dietToday(), _dietNowTime(), dose);
   renderSupplements();
-  if (undo) _finToast(`Took ${_suppFmtNum(item.qty)} × ${_esc(name)}`, 'Added to your supplements', undo);
+  if (undo) _finToast(`Took ${_suppFmtNum(dose)} × ${_esc(name)}`, 'Added to your supplements', undo);
 }
 
 function _suppLogPast() {
@@ -969,9 +986,11 @@ function _suppOnPageClick(e) {
   const T = sel => e.target.closest(sel);
   let el;
   if (T('[data-supp-close]')) return closeSuppPage();
-  if ((el = T('[data-supp-slot]')))  { s.slot = el.dataset.suppSlot; _suppTouch(); return renderSuppPage(); }
+  if ((el = T('[data-supp-slot]')))  { s.slot = el.dataset.suppSlot; if (s.slot2 === s.slot) s.slot2 = s.slot === 'morning' ? 'night' : 'morning'; _suppTouch(); return renderSuppPage(); }
+  if ((el = T('[data-supp-split]'))) { s.slot2 = el.dataset.suppSplit === '1' ? (s.slot2 || (s.slot === 'morning' ? 'night' : 'morning')) : ''; _suppTouch(); return renderSuppPage(); }
+  if ((el = T('[data-supp-slot2]'))) { s.slot2 = el.dataset.suppSlot2; _suppTouch(); return renderSuppPage(); }
   if ((el = T('[data-supp-food]')))  { s.food = el.dataset.suppFood; _suppTouch(); return renderSuppPage(); }
-  if ((el = T('[data-supp-sched]'))) { s.sched = el.dataset.suppSched; _suppTouch(); return renderSuppPage(); }
+  if ((el = T('[data-supp-sched]'))) { s.sched = el.dataset.suppSched; if (s.sched === 'prn') s.slot2 = ''; _suppTouch(); return renderSuppPage(); }
   if ((el = T('[data-supp-step]')))  { s.qty = Math.max(0.5, (Number(s.qty) || 1) + Number(el.dataset.suppStep)); _suppTouch(); return renderSuppPage(); }
   if ((el = T('[data-supp-pstep]'))) {
     const q = document.getElementById('suppPastQ');
