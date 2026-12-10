@@ -684,6 +684,14 @@ function buildHabitRow(habit, allHabits, opts) {
     t.textContent = rt;
     line.appendChild(t);
   }
+  // Done rows hide the meta line, so the tag rides on the name line then.
+  const suppTag = !habit.supp ? null : document.createElement(preview ? 'span' : 'button');
+  if (suppTag) {
+    suppTag.className = 'habit-meta-tag supp';
+    suppTag.textContent = 'Supplement';
+    if (!preview) { suppTag.type = 'button'; suppTag.title = _SUPP_TAG_TITLE; suppTag.addEventListener('click', _openSupplements); }
+    if (rowDone) line.appendChild(suppTag);
+  }
   main.appendChild(line);
 
   const meta = document.createElement('div');
@@ -697,13 +705,7 @@ function buildHabitRow(habit, allHabits, opts) {
   };
   if (isTimed) tag(isExpired ? 'expired' : 'timed', isExpired ? `Expired · ${totalDays}d run` : `Day ${dayNum} of ${totalDays}`);
   else tag('ongoing', `Day ${dayNum}`);
-  if (habit.supp) {
-    const t = document.createElement(preview ? 'span' : 'button');
-    t.className = 'habit-meta-tag supp';
-    t.textContent = 'Supplement';
-    if (!preview) { t.type = 'button'; t.title = _SUPP_TAG_TITLE; t.addEventListener('click', _openSupplements); }
-    meta.appendChild(t);
-  }
+  if (suppTag && !rowDone) meta.appendChild(suppTag);
   if (weekly) {
     const st = _habitWeekStatus(habit, _weekStart(today), today);
     const bars = document.createElement('span');
