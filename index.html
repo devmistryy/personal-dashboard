@@ -16,7 +16,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- Stylesheets - load order matters: main.css defines :root tokens and ends with
      the global mobile @media block; habits.css ends with its own. Keep this order. -->
-<link rel="stylesheet" href="css/main.css?v=57">
+<link rel="stylesheet" href="css/main.css?v=64">
 <link rel="stylesheet" href="css/todo.css?v=31">
 <link rel="stylesheet" href="css/habits.css?v=76">
 <link rel="stylesheet" href="css/jobs.css?v=93">
@@ -850,7 +850,30 @@
     <p class="tabprefs-sub" id="tabPrefsSub"></p>
     <ul class="tabprefs-list" id="tabPrefsList"></ul>
     <div class="mob-modal-actions">
+      <button class="onboard-skip" type="button" id="dayPlanOpenBtn">Edit day plan</button>
       <button class="onboard-skip" type="button" id="tabPrefsTourBtn">Take the tour</button>
+      <button class="btn-add" type="button" data-close>Done</button>
+    </div>
+  </div>
+</div>
+
+<div id="dayPlanModal" class="sr-modal">
+  <div class="sr-modal-card dpe-card" role="dialog" aria-modal="true" aria-labelledby="dpeTitle">
+    <button type="button" class="sr-modal-close" data-close aria-label="Close">×</button>
+    <h2 class="sr-modal-title" id="dpeTitle">Day plan</h2>
+    <p class="tabprefs-sub">Your schedule on the bar under the clock. The sunrise and sunset bands are automatic.</p>
+    <div class="dpe-hours">
+      <label>Usual wake-up <input type="time" class="task-input" id="dpeWake"></label>
+      <label>Bedtime <input type="time" class="task-input" id="dpeBed"></label>
+      <span class="dpe-sleep" id="dpeSleep"></span>
+    </div>
+    <div class="day-plan dpe-bar" id="dpeBar" aria-label="Day plan — drag blocks to move them, their edges to resize, flags to change a cutoff"></div>
+    <p class="dpe-hint">Drag a block to move it, its edges to resize, or a flag to change a cutoff. Or edit the times below.</p>
+    <ul class="dpe-list" id="dpeList"></ul>
+    <div class="mob-modal-actions">
+      <button class="onboard-skip" type="button" data-starter>Load starter schedule</button>
+      <button class="onboard-skip" type="button" data-add="cutoff">+ Cutoff</button>
+      <button class="onboard-skip" type="button" data-add="block">+ Block</button>
       <button class="btn-add" type="button" data-close>Done</button>
     </div>
   </div>
@@ -1226,7 +1249,8 @@
 <script src="js/supplements.js?v=5"></script>
 <script src="js/finance.js?v=7"></script>
 <script src="js/mobility.js?v=51"></script>
-<script src="js/whoop.js?v=3"></script>
-<script src="js/main.js?v=78"></script>
+<script src="js/dayPlan.js?v=4"></script>
+<script src="js/whoop.js?v=4"></script>
+<script src="js/main.js?v=84"></script>
 </body>
 </html>

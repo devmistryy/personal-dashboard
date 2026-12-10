@@ -241,6 +241,7 @@ alter table tasks enable row level security;
 --   Supplements  diet_supplements_v1, diet_supp_contents_v1, diet_supp_cycles_v1,
 --                diet_supp_notes_v1, diet_supp_meta_v1
 --   Finance      finance_budgets_v1, finance_habits_v1
+--   Day plan     day_plan_v1  ({ wake, bed, items[] }; js/dayPlan.js)
 -- (Meals, mobility exercises and sessions live in their own tables below.)
 create table if not exists settings (
   user_id uuid references auth.users not null,

@@ -437,9 +437,14 @@
   }
   .dp-flag i { font: 500 9.5px var(--font-mono); color: var(--c); font-style: normal; }
   .dp-cut {
-    position: absolute; top: 18px; bottom: 20px;
+    position: absolute; top: 18px; bottom: 36px;   /* 36 = axis + the sleep caption below it */
     border-left: 1px dashed var(--c); z-index: 3; pointer-events: none;
   }
+  .dp-sleep {
+    margin-top: 3px; text-align: right; white-space: nowrap;
+    font: 500 10px var(--font-mono); color: var(--text-tertiary);
+  }
+  .dpe-sleep { font-size: 13px; color: var(--text-secondary); align-self: center; }
   .dp-track {
     position: relative; height: 28px; border-radius: 6px;
     background: rgba(255,255,255,0.03); overflow: hidden;
@@ -472,10 +477,77 @@
     background: rgba(5,5,6,0.5); pointer-events: none;
   }
   .dp-now {
-    position: absolute; top: 16px; bottom: 20px; z-index: 5;
+    position: absolute; top: 16px; bottom: 36px; z-index: 5;
     width: 2px; margin-left: -1px; border-radius: 1px;
     background: var(--text-primary);
     box-shadow: 0 0 6px rgba(255,255,255,0.45);
+    pointer-events: none;
+  }
+  .dp-flag--start { transform: none; }
+
+  /* Dragging: blocks move, their edges resize, cutoff flags slide */
+  /* (editor bar only — the home page's bar is read-only) */
+  .dpe-bar .dp-blk:not(.dp-wake) { cursor: grab; }
+  .dpe-bar .dp-blk, .dpe-bar .dp-flag--drag { touch-action: none; user-select: none; }
+  .dp-flag--drag { cursor: ew-resize; padding: 0 2px; }
+  .dp-h { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+  .dp-h-l { left: 0; }
+  .dp-h-r { right: 0; }
+  .dp-blk:hover .dp-h::after {
+    content: ''; position: absolute; top: 6px; bottom: 6px; width: 2px; border-radius: 1px;
+    background: currentColor; opacity: 0.55;
+  }
+  .dp-h-l::after { left: 3px; }
+  .dp-h-r::after { right: 3px; }
+  body.dp-dragging, body.dp-dragging * { cursor: grabbing !important; user-select: none; }
+  .dp-tip {
+    position: fixed; z-index: 400; transform: translate(-50%, -100%); pointer-events: none;
+    padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+    background: #1e1e22; border: 1px solid rgba(255,255,255,0.18);
+    font: 600 11px var(--font-mono); color: var(--text-primary);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+  }
+  .dp-empty {
+    position: absolute; inset: 0; z-index: 1; cursor: pointer;
+    border: 1px dashed rgba(255,255,255,0.14); border-radius: 6px; background: none;
+    font: 500 11px var(--font-mono); color: var(--text-tertiary);
+  }
+  .dp-empty:hover { color: var(--text-primary); border-color: rgba(255,255,255,0.3); }
+
+  /* Day plan editor (Settings → Edit day plan) */
+  #dayPlanModal .sr-modal-card { width: 660px; }
+  .dpe-hours { display: flex; gap: 16px; flex-wrap: wrap; margin: 6px 0 12px; font-size: 13px; color: var(--text-secondary); }
+  .dpe-hours label { display: flex; align-items: center; gap: 8px; }
+  .dpe-hours .task-input { width: 136px; flex: none; }
+  .day-plan.dpe-bar { margin: 4px 0 0; }
+  .dpe-hint { margin: 0 0 12px; font-size: 12px; color: var(--text-tertiary); }
+  .dpe-list { list-style: none; margin: 0 0 14px; padding: 0; max-height: 34vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .dpe-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .dpe-row .task-input { flex: none; }
+  .dpe-label { flex: 1 1 140px !important; min-width: 120px; }
+  .dpe-time { width: 128px; }
+  .dpe-num { width: 70px; }
+  .dpe-icon { width: 54px; text-align: center; }
+  .dpe-color { width: 32px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; flex: none; }
+  .dpe-txt { font-size: 12.5px; color: var(--text-tertiary); }
+  .dpe-flex { font-size: 12.5px; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 4px; }
+  .dpe-del { background: none; border: 0; color: var(--text-tertiary); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+  .dpe-del:hover { color: var(--danger); }
+  .dpe-empty { font-size: 13px; color: var(--text-tertiary); padding: 8px 0; }
+  .dpe-card .task-input.bad { border-color: var(--danger); }
+  .dp-night {
+    position: absolute; top: 46px; height: 3px; border-radius: 2px; z-index: 2;
+    background: linear-gradient(90deg, #8A939E, #D5DBE3);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+            mask-image: linear-gradient(to right, transparent, #000 24px);
+    pointer-events: none;
+  }
+  /* Daylight band sitting just under the track, between it and the hour axis */
+  .dp-sun {
+    position: absolute; top: 46px; height: 3px; border-radius: 2px; z-index: 2;
+    background: linear-gradient(90deg, #F7B27A, #FFE7A3 50%, #F2804C);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
     pointer-events: none;
   }
   .dp-axis {
