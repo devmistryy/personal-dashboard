@@ -361,10 +361,10 @@ function _flipRows(containerEl, rowSel, mutate, focusId) {
     r.style.transform  = `translateY(${dy}px)`;
     if (r.dataset.habitId === focusId) {
       r.classList.add('is-flipping');
-      setTimeout(() => r.classList.remove('is-flipping'), 950);
+      setTimeout(() => r.classList.remove('is-flipping'), 1250);
     }
     void r.offsetHeight; // reflow so the next line animates from here
-    r.style.transition = 'transform 0.75s cubic-bezier(0.22,1,0.36,1)';
+    r.style.transition = 'transform 0.95s cubic-bezier(0.22,1,0.36,1)';
     r.style.transform  = '';
   });
 }
@@ -649,7 +649,15 @@ function buildHabitRow(habit, allHabits, opts) {
     cbBox.className = 'habit-cb-box';
     cbWrap.appendChild(cb);
     cbWrap.appendChild(cbBox);
-    if (!preview) cb.addEventListener('change', () => { _toggleHabitDone(today, habit); refresh(); });
+    // Data saves now; the rebuild waits a beat so the box can finish its own
+    // animation first (an instant rebuild replaces it already checked).
+    if (!preview) cb.addEventListener('change', () => {
+      _toggleHabitDone(today, habit);
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!calm && cb.checked) { cbWrap.classList.add('pop'); setTimeout(() => cbWrap.classList.remove('pop'), 600); }
+      clearTimeout(li._settle);
+      li._settle = setTimeout(refresh, calm ? 0 : 700);
+    });
     li.appendChild(cbWrap);
   }
 
