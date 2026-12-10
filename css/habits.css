@@ -132,7 +132,7 @@
   .hab-row.is-openable { cursor: pointer; }
   .hab-row.is-flipping {
     z-index: 2;
-    animation: habit-row-land 0.95s ease-out;
+    animation: habit-row-land 1.25s ease-out;
   }
   @keyframes habit-row-land {
     0% { box-shadow: 0 0 0 0 rgba(107,227,164,0); }
@@ -276,19 +276,21 @@
     width: 22px; height: 22px; border-radius: 7px;
     border: 1.5px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.04);
     position: absolute; top: 0; left: 0;
-    transition: background 0.25s, box-shadow 0.25s, border-color 0.25s;
+    transition: background 0.4s ease, box-shadow 0.5s ease, border-color 0.4s ease;
     pointer-events: none;
   }
+  .habit-cb-wrap.pop .habit-cb-box { animation: habit-cb-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes habit-cb-pop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
   .habit-cb-box::after {
     content: ''; position: absolute; top: 4px; left: 7px; width: 5px; height: 9px;
     border-right: 2px solid #050506; border-bottom: 2px solid #050506;
     transform: rotate(45deg) scale(0);
-    transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
   .habit-cb-wrap input:checked + .habit-cb-box {
     background: #4A9EFF; border-color: #4A9EFF; box-shadow: 0 0 12px rgba(74,158,255,0.40);
   }
-  .habit-cb-wrap input:checked + .habit-cb-box::after { transform: rotate(45deg) scale(1); }
+  .habit-cb-wrap input:checked + .habit-cb-box::after { transform: rotate(45deg) scale(1); transition-delay: 0.1s; }
   .habit-cb-wrap input:focus-visible + .habit-cb-box { outline: 2px solid #4A9EFF; outline-offset: 2px; }
 
   /* Streak flame badge */
